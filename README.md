@@ -1,7 +1,10 @@
 # PassVault
 Team Composition
+
 Leader & Dev 1: Jomuel Santiago Miranda
+
 Developer 2: Jairon Carrasco Cortes
+
 Developer 3: Sebastian Elliot Pedrosa
 
 
