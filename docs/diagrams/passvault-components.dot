@@ -1,0 +1,31 @@
+digraph PassVault {
+ graph [rankdir=TB, bgcolor="#0b1120", fontcolor="#e2e8f0", pad=0.4, nodesep=0.55, ranksep=0.8, fontname="DejaVu Sans", fontsize=22, labelloc=t, label="PassVault | Full-system component diagram\n", compound=true];
+ node [fontcolor="#eaf0fa", shape=box, style="rounded,filled", fillcolor="#182334", color="#7890ac", fontname="DejaVu Sans", fontsize=12, margin="0.22,0.16"];
+ edge [fontcolor="#cbd5e1", penwidth=1.4, color="#a8b8cc", fontname="DejaVu Sans", fontsize=10, arrowsize=0.75];
+ user [label="User", fillcolor="#25344a"];
+ subgraph cluster_local {
+  label="LOCAL COMPUTER  /  Python application on Windows and Linux"; fontsize=14; color="#52657e"; style="rounded"; margin=22;
+  subgraph cluster_ui {
+   label="1  PRESENTATION LAYER"; color="#528ddd"; style="rounded,filled"; fillcolor="#11243b";
+   gui [label="PyQt6 GUI | Sebastian\nLogin and lock • Credential list and editor\nSearch and categories • Password generator dialog\nSecurity dashboard • Inactivity events"];
+  }
+  subgraph cluster_logic {
+   label="2  LOGIC LAYER"; color="#36a68c"; style="rounded,filled"; fillcolor="#102b28";
+   vault [label="Vault module | Jomuel\nUnlock / lock and protected credential access\nArgon2id key derivation • AES-GCM\nPassword generation • Database access methods"];
+   analysis [label="Analysis module | Jairon\nStrength scoring • Reuse detection\nSecurity Report • Breach client\nOffline and failure handling"];
+   {rank=same; vault; analysis;}
+  }
+  subgraph cluster_data {
+   label="3  DATA LAYER"; color="#9671d6"; style="rounded,filled"; fillcolor="#251d39";
+   db [shape=cylinder, label="Local SQLite persistence\nSchema support: Sebastian\nSensitive content encrypted at rest\nEncryption layout pending review"];
+  }
+ }
+ api [label="EXTERNAL SERVICE\nPwned Passwords range endpoint\nOnly breach checking requires the network", fillcolor="#342419", color="#f6ad63"];
+ user -> gui [label="User actions"];
+ gui -> vault [label="I1  Unlock / lock, credential requests, generate"];
+ gui -> analysis [label="I2  Evaluate unlocked data; request report"];
+ vault -> db [label="I3  Read / write through vault access methods"];
+ analysis -> api [label="I4  Send five-character SHA-1 prefix\nReceive suffixes and occurrence counts"];
+ footer [shape=plain, fontsize=10, fontcolor="#a8b8cc", label="DRAFT FOR REVIEW • Task #15 • Due September 20, 2026\nArrows show requests/dependencies; results return to the caller.\nDatabase access belongs to the vault; Sebastian supports schema design."];
+ db -> footer [style=invis]; api -> footer [style=invis];
+}
