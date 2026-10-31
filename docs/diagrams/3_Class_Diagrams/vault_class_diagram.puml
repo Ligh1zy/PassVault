@@ -1,0 +1,123 @@
+@startuml
+skinparam dpi 200
+package "Logic: Vault module" {
+  class Vault {
+    - _path: Path
+    - _state: VaultState
+    - _key: bytes
+    - _entries: dict[str, Entry]
+    - _last_activity: float
+    - _repository: Repository
+    + exists(): bool
+    + state: VaultState
+    + create(master_password: str): None
+    + unlock(master_password: str): None
+    + lock(): None
+    + record_activity(): None
+    + lock_if_idle(timeout_seconds: int = 300): bool
+    + list_summaries(): list[EntrySummary]
+    + get_entry(entry_id: str): Entry
+    + add_entry(draft: EntryDraft): Entry
+    + update_entry(entry_id: str, draft: EntryDraft): Entry
+    + delete_entry(entry_id: str): None
+    + entries(): list[Entry]
+    + save_breach_state(entry_id: str, result: BreachResult): None
+    + load_breach_states(): dict[str, BreachResult]
+  }
+  enum VaultState {
+    SEALED
+    UNLOCKING
+    UNLOCKED
+  }
+  class EntryDraft {
+    + service: str
+    + username: str
+    + password: str
+    + category: str
+    + notes: str
+  }
+  class Entry {
+    + id: str
+    + service: str
+    + username: str
+    + password: str
+    + category: str
+    + notes: str
+    + created_at: datetime
+    + modified_at: datetime
+  }
+  class EntrySummary {
+    + id: str
+    + service: str
+    + username: str
+    + category: str
+    + modified_at: datetime
+  }
+  class VaultError
+  note right of VaultError
+    Subclasses: VaultNotFoundError, VaultAlreadyExistsError,
+    WeakMasterPasswordError, VaultStateError,
+    AuthenticationFailedError, VaultCorruptedError,
+    VaultLockedError, EntryNotFoundError,
+    InvalidEntryError, VaultStorageError
+  end note
+  note bottom of Vault
+    update_entry() deletes the entry's saved
+    breach state when the password changes.
+  end note
+}
+
+package "Data" {
+  class Repository {
+    - _db_path: Path
+    - _connect(): Connection
+    + load_metadata(): MetadataRow
+    + save_metadata(row: MetadataRow): None
+    + load_all_entries(): list[EntryRow]
+    + insert_entry(row: EntryRow): None
+    + update_entry(row: EntryRow): None
+    + delete_entry(entry_id: str): None
+    + load_breach_states(): list[BreachStateRow]
+    + save_breach_state(row: BreachStateRow): None
+    + delete_breach_state(entry_id: str): None
+  }
+  note right of Repository
+    _connect() runs PRAGMA foreign_keys = ON
+    on every connection.
+  end note
+  class MetadataRow {
+    + format_version: int
+    + kdf_salt: bytes
+    + kdf_time_cost: int
+    + kdf_memory_cost: int
+    + kdf_parallelism: int
+    + verifier_nonce: bytes
+    + verifier_ciphertext: bytes
+    + created_at: str
+  }
+  class EntryRow {
+    + id: str
+    + nonce: bytes
+    + ciphertext: bytes
+    + created_at: str
+    + modified_at: str
+  }
+  class BreachStateRow {
+    + entry_id: str
+    + nonce: bytes
+    + ciphertext: bytes
+    + last_updated_at: str
+  }
+}
+
+Vault --> "1" Repository : uses
+Vault --> VaultState
+Vault ..> EntryDraft : accepts
+Vault ..> Entry : creates
+Vault ..> EntrySummary : creates
+Vault ..> VaultError : raises
+Repository ..> MetadataRow
+Repository ..> EntryRow
+Repository ..> BreachStateRow
+Entry "1" -- "0..1" BreachResult
+@enduml

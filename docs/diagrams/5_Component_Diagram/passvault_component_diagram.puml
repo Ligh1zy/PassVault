@@ -1,0 +1,61 @@
+@startuml passvault_component_diagram
+skinparam shadowing false
+skinparam defaultFontSize 15
+skinparam dpi 200
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam ArrowColor #333333
+skinparam nodesep 60
+skinparam ranksep 70
+
+
+actor User
+
+package "Presentation Layer (PyQt6)" {
+  [Login / First-Run Setup Screens] as Login
+  [UnlockWorker\n(background thread)] as Worker
+  [Vault List + Entry Detail/Edit View] as Views
+  [Password Generator Dialog] as GenDialog
+  [Security Dashboard] as Dashboard
+}
+
+package "Logic Layer" {
+  [Vault Module] as Vault
+  [Password Generator] as Generator
+  [Analysis Module] as Analysis
+  [Breach Check Client] as Breach
+}
+
+package "Data Layer" {
+  [Repository] as Repo
+  database "SQLite Vault File" as DB
+}
+
+cloud "Pwned Passwords API\n(external)" as HIBP
+
+User --> Login
+User --> Views
+User --> Dashboard
+
+Login --> Worker : master password
+Worker --> Vault : create() / unlock()
+Views --> Vault : list_summaries(), get_entry(),\nadd/update/delete_entry()
+GenDialog --> Generator : generate_password()
+Dashboard --> Analysis : request Security Report
+
+Analysis --> Vault : entries(),\nsave/load_breach_states()
+Analysis --> Breach : SHA-1 hash
+Breach --> HIBP : first 5 hex chars only (HTTPS)
+
+Vault --> Repo : encrypted rows only
+Repo --> DB : parameterized SQL
+
+note bottom of Vault
+  Only component that performs
+  encryption and key derivation.
+end note
+
+note bottom of Repo
+  Only component that executes SQL.
+end note
+@enduml
