@@ -1,0 +1,41 @@
+# PassVault CI pipeline (COEN 3410, Group 09)
+# Runs automatically on every push and merge request.
+
+image: python:3.14-slim
+
+stages:
+  - lint
+  - test
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+cache:
+  key: pip
+  paths:
+    - .cache/pip
+
+# Style and error check.
+# Remove that line once every module has real code in it
+lint:
+  stage: lint
+  script:
+    - pip install ruff
+    - ruff check src tests
+  allow_failure: true
+
+# Exit code 5 means pytest found no tests yet, which is treated as a pass for now
+test:
+  stage: test
+  script:
+    - pip install -r requirements.txt pytest pytest-cov
+    - python -m pytest --cov=src --cov-report=term-missing || [ $? -eq 5 ]
+  coverage: '/^TOTAL.+?(\d+%)$/'
+
+# Dependency vulnerability scan
+dependency_audit:
+  stage: test
+  script:
+    - pip install pip-audit
+    - pip-audit -r requirements.txt
