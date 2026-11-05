@@ -6,9 +6,9 @@ from enum import Enum
 class vaultState(Enum):
     SEALED = "sealed" # locked: no key and no decrypted entries in memory
     UNLOCKING = "unlocking" # create() or unlock() is deriving the key
-    UNCLOKED = "unlocked" # key and decrypted entries are held in memory.
+    UNLOCKED = "unlocked" # key and decrypted entries are held in memory.
     
-# kw_only=True forces callers to name every field, so for example entryDraft(service="GitLab", password="...", username="jomuel"), 
+# kw_only = True forces callers to name every field, so for example entryDraft(service="GitLab", password="...", username="jomuel"), 
 # so two string fields can never be swapped by accident.
 @dataclass(frozen = True, slots = True, kw_only = True)
 class entryDraft:
@@ -52,7 +52,7 @@ class entrySummary:
 # These move to the storage module
 @dataclass(frozen = True, slots = True)
 class metadataRow:  
-    format_verison: int
+    format_version: int
     kdf_salt: bytes             # 16 bytes
     kdf_time_cost: int
     kdf_memory_cost: int        # KiB
