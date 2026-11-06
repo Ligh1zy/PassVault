@@ -1,0 +1,140 @@
+@startuml analysis_class_diagram
+title PassVault - Analysis Module Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam dpi 200
+skinparam defaultFontSize 12
+
+class AnalyzableEntry {
+  +entry_id: str
+  +password: str
+  +username: str
+  +service_name: str
+}
+
+class AnalysisEngine {
+  -scorer: StrengthScorer
+  -reuse_detector: ReuseDetector
+  -breach_client: BreachClient
+  +generate_report(): SecurityReport
+}
+
+class StrengthScorer {
+  +analyze_strength(password): EntryAnalysis
+}
+
+class ReuseDetector {
+  +detect_reuse(entries): dict
+}
+
+class BreachClient {
+  -transport: HttpTransport
+  -cache: BreachCache
+  +check_breach(password): BreachResult
+}
+
+class BreachCache {
+  +get(prefix): CachedResponse
+  +set(prefix, response): void
+  +clear(): void
+}
+
+class CachedResponse {
+  +suffixes: dict
+  +cached_at: datetime
+}
+
+interface HttpTransport {
+  +get_range(prefix): HttpResponse
+}
+
+class HttpResponse {
+  +status_code: int
+  +body: str
+}
+
+class BreachResult {
+  +status: BreachStatus
+  +breach_count: int
+  +audit_status: AuditStatus
+  +last_checked_at: datetime
+}
+
+class SecurityReport {
+  +entries: list
+  +summary: ReportSummary
+  +metadata: AuditMetadata
+}
+
+class AuditMetadata {
+  +checked_at: datetime
+  +is_complete: bool
+}
+
+class ReportSummary {
+  +total_entries: int
+  +weak_count: int
+  +reused_count: int
+  +breached_count: int
+  +incomplete_count: int
+  +vault_health_score: int
+  +is_partial: bool
+}
+
+class EntryAnalysis {
+  +entry_id: str
+  +strength_score: float
+  +strength_label: str
+  +entropy: float
+  +weakness_reasons: list
+  +is_reused: bool
+  +reuse_group_id: str
+  +reuse_count: int
+  +breach_status: BreachStatus
+  +breach_count: int
+  +audit_status: AuditStatus
+  +last_checked_at: datetime
+}
+
+enum BreachStatus {
+  BREACHED
+  CLEAN
+  UNKNOWN
+}
+
+enum AuditStatus {
+  OK
+  INCOMPLETE
+}
+
+note "Reports never expose plaintext\npasswords, full password hashes,\nHMAC fingerprints, or encryption keys." as N1
+note "Sends only the first five\nSHA-1 hash characters to HIBP.\nMatches suffixes locally." as N2
+note "Retry Failed Checks calls\ngenerate_report() again." as N3
+
+AnalysisEngine ..> AnalyzableEntry
+AnalysisEngine *-- StrengthScorer
+AnalysisEngine *-- ReuseDetector
+AnalysisEngine *-- BreachClient
+AnalysisEngine ..> SecurityReport
+AnalysisEngine ..> EntryAnalysis
+AnalysisEngine .. N1
+AnalysisEngine .. N3
+
+BreachClient .. N2
+BreachClient *-- BreachCache
+BreachClient --> HttpTransport
+BreachClient ..> BreachResult
+
+BreachCache o-- CachedResponse
+HttpTransport ..> HttpResponse
+
+SecurityReport *-- AuditMetadata
+SecurityReport *-- ReportSummary
+SecurityReport o-- "0..*" EntryAnalysis
+
+BreachResult --> BreachStatus
+BreachResult --> AuditStatus
+EntryAnalysis --> BreachStatus
+EntryAnalysis --> AuditStatus
+@enduml

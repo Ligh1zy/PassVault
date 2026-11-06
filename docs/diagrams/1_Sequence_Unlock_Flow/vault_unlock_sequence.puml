@@ -1,0 +1,72 @@
+@startuml vault_unlock_sequence
+title Vault Unlock — Sequence Diagram
+
+skinparam style strictuml
+skinparam dpi 200
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam ParticipantPadding 18
+skinparam defaultFontSize 13
+hide footbox
+
+actor       User
+participant LoginWindow
+participant UnlockWorker
+participant Vault
+participant Repository
+
+== Start ==
+User -> LoginWindow : 1: enter password, click Unlock
+activate LoginWindow
+LoginWindow -> LoginWindow : 2: disable button, show progress
+LoginWindow ->> UnlockWorker : 3: start(master_password)
+activate UnlockWorker
+UnlockWorker -> Vault : 4: unlock(master_password)
+activate Vault
+
+== Check password ==
+Vault -> Repository : 5: load_metadata()
+activate Repository
+Repository --> Vault : MetadataRow
+deactivate Repository
+Vault -> Vault : 6: validate_metadata()
+Vault -> Vault : 7: derive key from password (Argon2id)
+Vault -> Vault : 8: check password with verifier (AES-GCM)
+
+break #FDECEC verifier fails
+    Vault --> UnlockWorker : AuthenticationFailedError
+    UnlockWorker ->> LoginWindow : finished(failure)
+    LoginWindow --> User : "Incorrect password."
+end
+
+== Decrypt entries ==
+Vault -> Repository : 9: load_all_entries()
+activate Repository
+Repository --> Vault : list[EntryRow]
+deactivate Repository
+
+loop for each row
+    Vault -> Vault : 10: decrypt and verify entry
+    break #FDECEC entry fails authentication
+        Vault --> UnlockWorker : VaultCorruptedError
+        UnlockWorker ->> LoginWindow : finished(failure)
+        LoginWindow --> User : "Vault file damaged."
+    end
+end
+
+== Finish ==
+Vault -> Vault : 11: state ← UNLOCKED
+Vault --> UnlockWorker : ok
+deactivate Vault
+UnlockWorker ->> LoginWindow : 12: finished(success)
+deactivate UnlockWorker
+LoginWindow --> User : 13: show vault list
+deactivate LoginWindow
+
+note over Vault, Repository
+  All other failures are listed in the
+  unlock outcomes table in Section 3.1.
+  Every failure returns the vault to SEALED.
+end note
+
+@enduml
