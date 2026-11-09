@@ -19,10 +19,12 @@ For development, `app.py` can also be run directly:
 python src/gui/app.py
 ```
 
-Both commands currently start with `DemoVault`. Demo mode has no real
-authentication, encryption, or persistence. Use fictional credentials only.
-Its records remain in process memory across locks and disappear when the process
-ends.
+Both commands currently start with `DemoVault`, which stores its database at
+`passvault-demo.sqlite3` in the repository root. On the first launch, use setup
+to create it; later launches unlock the same database. Demo mode uses the Vault
+package's Argon2id, AES-GCM, payload, and model helpers, plus a parameterized
+SQLite repository, so it exercises authentication, encrypted persistent CRUD,
+and lock/unlock behavior. Use fictional credentials only.
 
 ## Structure
 
@@ -33,7 +35,7 @@ ends.
 | `views.py` | Contains the login, setup, vault list, credential editor, generator dialog, and security dashboard widgets. Views display data and emit user requests; they do not call Vault directly. |
 | `workers.py` | `UnlockWorker` performs slow create/unlock calls outside the GUI thread and clears its password reference on completion. |
 | `contracts.py` | Defines the temporary presentation DTOs and `VaultBackend` protocol expected by `VaultSession`. A production adapter will map these objects to the final Vault models. |
-| `demo.py` | Provides an explicitly insecure, in-memory backend for developing and testing the GUI before the production Vault is connected. |
+| `demo/` | Provides an authenticated, encrypted SQLite backend and repository for end-to-end GUI development while the production Vault is unfinished. |
 
 The principal request flow is:
 

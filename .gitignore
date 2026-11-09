@@ -343,3 +343,6 @@ $RECYCLE.BIN/
 
 # Personal project notes
 /sebdocuments/
+
+# Local encrypted database created by the GUI integration demo
+/passvault-demo.sqlite3*

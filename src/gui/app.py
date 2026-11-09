@@ -41,7 +41,10 @@ class MainWindow(QMainWindow):
         root = QWidget()
         layout = QVBoxLayout(root)
         if isinstance(backend, DemoVault):
-            notice = QLabel('UI DEMO • No authentication, encryption, or saved storage. Use fictional data only.')
+            notice = QLabel(
+                'DATABASE DEMO • Authenticated, encrypted SQLite storage. '
+                'Use fictional credentials only.'
+            )
             notice.setWordWrap(True)
             layout.addWidget(notice)
         self.pages = QStackedWidget()
@@ -55,7 +58,12 @@ class MainWindow(QMainWindow):
         self.generatorDialog = PasswordGeneratorDialog(self)
         for page in (self.login, self.setup, self.vault, self.editor, self.dashboard):
             self.pages.addWidget(page)
-        if not isinstance(backend, DemoVault):
+        if isinstance(backend, DemoVault):
+            self.login.submit.setText('Unlock demo vault')
+            self.setup.submit.setText('Create demo vault')
+            if not backend.exists:
+                self.pages.setCurrentWidget(self.setup)
+        else:
             self.login.submit.setText('Unlock')
             self.setup.submit.setText('Create vault')
         self.login.setupRequested.connect(self.showSetup)

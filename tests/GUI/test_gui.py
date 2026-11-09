@@ -8,9 +8,11 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
 
 import pytest
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QLineEdit
 from gui.app import MainWindow
+from gui.contracts import EntryDraft
 from gui.demo import DemoVault
+from vault.errors import vaultLockedError
 
 
 @pytest.fixture(scope='module')
@@ -19,8 +21,11 @@ def app():
 
 
 @pytest.fixture
-def window(app):
-    window = MainWindow()
+def window(app, tmp_path):
+    backend = DemoVault(
+        tmp_path / 'gui-demo.sqlite3', kdf_parameters=(1, 8192, 1)
+    )
+    window = MainWindow(backend=backend)
     yield window
     window.close()
     app.processEvents()
@@ -35,9 +40,37 @@ def wait_for_worker(app, window):
 
 
 def open_demo(app, window):
-    window.startUnlock('unlock', 'fictional')
+    window.startUnlock('create', 'fictional-password')
     wait_for_worker(app, window)
+    gitlab_id = window.session.backend.add_entry(EntryDraft(
+        service='GitLab', username='student@example.com',
+        password='demo-only', category='School'))
+    mail_id = window.session.backend.add_entry(EntryDraft(
+        service='Example Mail', username='student',
+        password='example-only', category='Personal'))
+    window.demo_ids = {'gitlab': gitlab_id, 'mail': mail_id}
+    window.session.loadEntries()
     assert window.pages.currentWidget() is window.vault
+
+
+def test_master_password_visibility_controls_reset(window):
+    window.login.master.setText('fictional-password')
+    window.login.showPassword.setChecked(True)
+    assert window.login.master.echoMode() == QLineEdit.EchoMode.Normal
+    window.login.clearPassword()
+    assert window.login.master.echoMode() == QLineEdit.EchoMode.Password
+    assert not window.login.master.text()
+
+    window.setup.new_master.setText('fictional-password')
+    window.setup.confirm_master.setText('fictional-password')
+    window.setup.showPasswords.setChecked(True)
+    assert window.setup.new_master.echoMode() == QLineEdit.EchoMode.Normal
+    assert window.setup.confirm_master.echoMode() == QLineEdit.EchoMode.Normal
+    window.setup.clearPasswords()
+    assert window.setup.new_master.echoMode() == QLineEdit.EchoMode.Password
+    assert window.setup.confirm_master.echoMode() == QLineEdit.EchoMode.Password
+    assert not window.setup.new_master.text()
+    assert not window.setup.confirm_master.text()
 
 
 def test_filtered_selection_uses_id_and_summaries(app, window):
@@ -47,16 +80,16 @@ def test_filtered_selection_uses_id_and_summaries(app, window):
     assert len(window.vault.visible) == 1
     window.vault.table.selectRow(0)
     window.vault.edit_selected()
-    assert window.editor.entryId == 'demo-gitlab'
+    assert window.editor.entryId == window.demo_ids['gitlab']
     window.editor.fields['service'].setText('Changed')
     window.saveEntry()
-    assert window.session.backend.get_entry('demo-gitlab').service == 'Changed'
-    assert window.session.backend.get_entry('demo-mail').service == 'Example Mail'
+    assert window.session.backend.get_entry(window.demo_ids['gitlab']).service == 'Changed'
+    assert window.session.backend.get_entry(window.demo_ids['mail']).service == 'Example Mail'
 
 
 def test_failed_save_preserves_draft(app, window):
     open_demo(app, window)
-    window.showEntry('demo-mail')
+    window.showEntry(window.demo_ids['mail'])
     window.editor.fields['service'].setText('Unsaved')
     def fail(*args):
         raise OSError('private backend details')
@@ -69,7 +102,7 @@ def test_failed_save_preserves_draft(app, window):
 
 def test_lock_clears_views_and_clipboard(app, window):
     open_demo(app, window)
-    window.showEntry('demo-mail')
+    window.showEntry(window.demo_ids['mail'])
     window.copyPassword('example-only')
     window.generatorDialog.setGeneratedPassword('temporary')
     window.session.lock()
@@ -80,7 +113,7 @@ def test_lock_clears_views_and_clipboard(app, window):
     assert not window.generatorDialog.password.text()
     assert not app.clipboard().text()
     assert window.pages.currentWidget() is window.login
-    with pytest.raises(ValueError):
+    with pytest.raises(vaultLockedError):
         window.session.backend.list_summaries()
 
 
@@ -90,11 +123,14 @@ def test_late_unlock_does_not_reopen_views(app, window):
     wait_for_worker(app, window)
     assert not window.session.is_open
     assert window.pages.currentWidget() is window.login
-    with pytest.raises(ValueError):
+    with pytest.raises(vaultLockedError):
         window.session.backend.list_summaries()
 
 
 def test_unlock_failure_and_duplicate_submission(app, window):
+    window.session.backend.create('fictional-password')
+    window.session.backend.lock()
+
     def fail(password):
         raise ValueError('secret error detail')
     window.session.backend.unlock = fail

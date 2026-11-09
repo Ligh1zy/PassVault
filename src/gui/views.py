@@ -23,6 +23,13 @@ def password_field():
     return field
 
 
+def set_password_visibility(visible, *fields):
+    """Apply one show/hide control to one or more password fields."""
+    mode = QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
+    for field in fields:
+        field.setEchoMode(mode)
+
+
 class Page(QWidget):
     def __init__(self, title):
         super().__init__()
@@ -37,6 +44,11 @@ class LoginView(Page):
         super().__init__("Unlock your vault")
         self.master = password_field()
         self.layout.addWidget(self.master)
+        self.showPassword = QCheckBox("Show password")
+        self.showPassword.toggled.connect(
+            lambda visible: set_password_visibility(visible, self.master)
+        )
+        self.layout.addWidget(self.showPassword)
         self.message = QLabel()
         self.layout.addWidget(self.message)
         self.submit = button("Open demo vault", lambda: self.unlockRequested.emit(self.master.text()), self.layout)
@@ -46,11 +58,13 @@ class LoginView(Page):
         self.submit.setEnabled(not busy)
         self.setupButton.setEnabled(not busy)
         self.master.setEnabled(not busy)
+        self.showPassword.setEnabled(not busy)
 
     def showError(self, message):
         self.message.setText(message)
 
     def clearPassword(self):
+        self.showPassword.setChecked(False)
         self.master.clear()
 
 
@@ -66,6 +80,13 @@ class FirstRunSetupScreen(Page):
         form.addRow("Master password (12+ characters)", self.new_master)
         form.addRow("Confirm password", self.confirm_master)
         self.layout.addLayout(form)
+        self.showPasswords = QCheckBox("Show passwords")
+        self.showPasswords.toggled.connect(
+            lambda visible: set_password_visibility(
+                visible, self.new_master, self.confirm_master
+            )
+        )
+        self.layout.addWidget(self.showPasswords)
         self.layout.addWidget(QLabel("A forgotten master password cannot be recovered."))
         self.message = QLabel()
         self.layout.addWidget(self.message)
@@ -82,13 +103,20 @@ class FirstRunSetupScreen(Page):
             self.createRequested.emit(self.new_master.text())
 
     def setBusy(self, busy):
-        for widget in (self.submit, self.back, self.new_master, self.confirm_master):
+        for widget in (
+            self.submit,
+            self.back,
+            self.new_master,
+            self.confirm_master,
+            self.showPasswords,
+        ):
             widget.setEnabled(not busy)
 
     def showError(self, message):
         self.message.setText(message)
 
     def clearPasswords(self):
+        self.showPasswords.setChecked(False)
         self.new_master.clear()
         self.confirm_master.clear()
 
