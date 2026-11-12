@@ -2,7 +2,7 @@ from .vault import vault
 from .generator import generatePassword
 from .models import vaultState, entry, entryDraft, entrySummary
 from .errors import (vaultNotFoundError, vaultAlreadyExistsError, weakMasterPasswordError,
-    vaultStateError, authenticationFailedError, vaultCorruptedError,
+    vaultStateError, vaultError, authenticationFailedError, vaultCorruptedError,
     vaultLockedError, entryNotFoundError, invalidEntryError, vaultStorageError)
 
 # Names other modules may import; listing them also stops "unused import" lint errors

@@ -1,7 +1,28 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from enum import Enum
 
+# An inclusive range functions that knows how to check a value against itself
+@dataclass(frozen = True, slots = True)
+class valueRange:
+    low: int
+    high: int
+
+    # True if value is a real whole number (not True/False) between low and high, inclusive
+    def contains(self, value: object) -> bool:
+        return (isinstance(value, int) and not isinstance(value, bool)
+                and self.low <= value <= self.high)
+
+# Fixed facts about the vault file format, shared by crypto.py, payload.py, and vault.py.
+@dataclass(frozen = True, slots = True)
+class vaultFormat:
+    version: int = 1
+    salt_bytes: int = 16                                    # Argon2id salt
+    nonce_bytes: int = 12                                   # AES-GCM nonce
+    key_bytes: int = 32                                     # AES-256 key
+    verifier_plaintext: bytes = b"PassVault verifier v1"
+    text_encoding: str = "utf-8"
+    
 # The vault's lifecycle state
 class vaultState(Enum):
     SEALED = "sealed" # locked: no key and no decrypted entries in memory
@@ -17,6 +38,11 @@ class entryDraft:
     password: str = field(repr = False) # never shown by print() or logs
     category: str = ""
     notes: str = field(default = "", repr = False)
+    
+    # The names of the fields above, read from the class itself so the list can never fall out of date
+    @classmethod
+    def fieldNames(cls) -> tuple[str, ...]:
+        return tuple(draftField.name for draftField in fields(cls))
 
 # The full, decrypted credentials so that analysis module and the GUI can read it
 @dataclass(frozen = True, slots = True, kw_only = True)
