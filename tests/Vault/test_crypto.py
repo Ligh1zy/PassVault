@@ -12,7 +12,7 @@ from vault.payload import (
 )
 
 # Settings for tests only: 1 pass, 1 MiB, 1 lane. Never used by the app.
-FAST = (1, 1024, 1)
+FAST = crypto.kdfParameters(time_cost = 1, memory_cost_kib = 1024, parallelism = 1)
 PASSWORD = "Pa$$Vault-Test#2026-contraseña"
 
 # Fixture that gives each test a fresh random salt
@@ -23,80 +23,114 @@ def salt() -> bytes:
 # Fixture that gives each test a key derived from PASSWORD and that salt
 @pytest.fixture
 def key(salt: bytes) -> bytearray:
-    return crypto.deriveKey(PASSWORD, salt, *FAST)
+    return crypto.deriveKey(PASSWORD, salt, FAST)
 
 # Salt tests
 def test_newSaltHasCorrectLengthAndIsRandom():
     first, second = crypto.newSalt(), crypto.newSalt()
-    assert len(first) == crypto.SALT_LENGTH == 16
+    assert len(first) == vaultFormat().salt_bytes == 16
     assert first != second
     
  # Key derivation tests
 def test_deriveKeyReturns32ByteBytearray(key: bytearray):
     assert isinstance(key, bytearray)
-    assert len(key) == crypto.KEY_LENGTH == 32
+    assert len(key) == vaultFormat().key_bytes == 32
 
 def test_deriveKeyIsDeterministic(salt: bytes, key: bytearray):
-    assert crypto.deriveKey(PASSWORD, salt, *FAST) == key
+    assert crypto.deriveKey(PASSWORD, salt, FAST) == key
 
 def test_deriveKeyChangesWithPassword(salt: bytes, key: bytearray):
-    assert crypto.deriveKey(PASSWORD + "!", salt, *FAST) != key
+    assert crypto.deriveKey(PASSWORD + "!", salt, FAST) != key
 
 def test_deriveKeyChangesWithSalt(key: bytearray):
-    assert crypto.deriveKey(PASSWORD, crypto.newSalt(), *FAST) != key
+    assert crypto.deriveKey(PASSWORD, crypto.newSalt(), FAST) != key
 
 def test_deriveKeyChangesWithParameters(salt: bytes, key: bytearray):
-    assert crypto.deriveKey(PASSWORD, salt, 2, 1024, 1) != key
-    
+    assert crypto.deriveKey(PASSWORD, salt, crypto.kdfParameters(2, 1024, 1)) != key
+
 def test_deriveKeyNormalizesUnicode(salt: bytes):
     composed = unicodedata.normalize("NFC", "contraseña segura")      # ñ as one character
     decomposed = unicodedata.normalize("NFD", "contraseña segura")    # n + combining tilde
     assert composed != decomposed
-    assert crypto.deriveKey(composed, salt, *FAST) == crypto.deriveKey(decomposed, salt, *FAST)
+    assert crypto.deriveKey(composed, salt, FAST) == crypto.deriveKey(decomposed, salt, FAST)
     
 # Calibration tests
-def fakeTimer(monkeypatch: pytest.MonkeyPatch, secondsPerPass: float) -> list[tuple[int, int]]:
-    calls: list[tuple[int, int]] = []
+def fakeTimer(monkeypatch: pytest.MonkeyPatch, secondsPerPass: float) -> list[crypto.kdfParameters]:
+    calls: list[crypto.kdfParameters] = []
 
-    def fakeTimeDerivation(timeCost: int, memoryCost: int, parallelism: int) -> float:
-        calls.append((timeCost, memoryCost))
-        return secondsPerPass * timeCost * (memoryCost / crypto.DEFAULT_MEMORY_COST)
+    def fakeTimeDerivation(settings: crypto.kdfParameters) -> float:
+        calls.append(settings)
+        memoryFactor = settings.memory_cost_kib / crypto.kdfParameters().memory_cost_kib
+        return secondsPerPass * settings.time_cost * memoryFactor
 
     monkeypatch.setattr(crypto, "timeDerivation", fakeTimeDerivation)
     return calls
 
 def test_calibrationKeepsDefaultsWhenAlreadyInRange(monkeypatch: pytest.MonkeyPatch):
     fakeTimer(monkeypatch, secondsPerPass=0.15)         # 3 passes = 0.45 s
-    assert crypto.calibrateKDF() == (3, 65536, 4)    
+    assert crypto.calibrateKDF() == crypto.kdfParameters()
 
 def test_calibrationAddsPassesOnFastComputer(monkeypatch: pytest.MonkeyPatch):
     fakeTimer(monkeypatch, secondsPerPass=0.06)         # 3 passes = 0.18 s, too fast
-    timeCost, memoryCost, _ = crypto.calibrateKDF()
-    assert timeCost > crypto.DEFAULT_TIME_COST
-    assert memoryCost == crypto.DEFAULT_MEMORY_COST
+    settings = crypto.calibrateKDF()
+    assert settings.time_cost > crypto.kdfParameters().time_cost
+    assert settings.memory_cost_kib == crypto.kdfParameters().memory_cost_kib
 
 def test_calibrationAddsMemoryWhenPassesAreMaxedOut(monkeypatch: pytest.MonkeyPatch):
     fakeTimer(monkeypatch, secondsPerPass=0.01)         # even 10 passes = 0.1 s
-    timeCost, memoryCost, _ = crypto.calibrateKDF()
-    assert timeCost == crypto.TIME_COST_RANGE[1]
-    assert memoryCost > crypto.DEFAULT_MEMORY_COST
-    assert memoryCost <= crypto.MAX_CALIBRATED_MEMORY
+    settings = crypto.calibrateKDF()
+    assert settings.time_cost == crypto.kdfLimits().time_cost.high
+    assert settings.memory_cost_kib > crypto.kdfParameters().memory_cost_kib
+    assert settings.memory_cost_kib <= crypto.calibrationPolicy().max_memory_cost_kib
 
 def test_calibrationRemovesPassesOnSlowComputer(monkeypatch: pytest.MonkeyPatch):
     fakeTimer(monkeypatch, secondsPerPass=1.0)          # 3 passes = 3 s, too slow
-    timeCost, _, _ = crypto.calibrateKDF()
-    assert timeCost < crypto.DEFAULT_TIME_COST
+    settings = crypto.calibrateKDF()
+    assert settings.time_cost < crypto.kdfParameters().time_cost
 
-def test_calibrationMeasuresAtMostFourTimes(monkeypatch: pytest.MonkeyPatch):
+def test_calibrationRespectsMeasurementLimit(monkeypatch: pytest.MonkeyPatch):
     calls = fakeTimer(monkeypatch, secondsPerPass=0.0001)   # absurdly fast machine
     crypto.calibrateKDF()
-    assert len(calls) <= 4
-    
+    assert len(calls) <= crypto.calibrationPolicy().max_measurements
+
+def test_calibrationAcceptsACustomPolicy(monkeypatch: pytest.MonkeyPatch):
+    calls = fakeTimer(monkeypatch, secondsPerPass=0.0001)
+    onePass = crypto.calibrationPolicy(max_measurements=1)
+    crypto.calibrateKDF(onePass)
+    assert len(calls) == 1
+
 def test_calibratedSettingsAreInsideValidationBounds():
-    timeCost, memoryCost, parallelism = crypto.calibrateKDF()
-    assert crypto.TIME_COST_RANGE[0] <= timeCost <= crypto.TIME_COST_RANGE[1]
-    assert crypto.MEMORY_COST_RANGE[0] <= memoryCost <= crypto.MEMORY_COST_RANGE[1]
-    assert crypto.PARALLELISM_RANGE[0] <= parallelism <= crypto.PARALLELISM_RANGE[1]
+    assert crypto.calibrateKDF().isWithinLimits()
+
+# Value type tests (kdfParameters, valueRange)
+def test_valueRangeIncludesBothEnds():
+    limits = valueRange(1, 10)
+    assert limits.contains(1) and limits.contains(10)
+    assert not limits.contains(0) and not limits.contains(11)
+
+@pytest.mark.parametrize("notAWholeNumber", [True, 5.0, "5", None])
+def test_valueRangeRejectsNonIntegers(notAWholeNumber):
+    assert not valueRange(1, 10).contains(notAWholeNumber)
+
+def test_defaultKdfIsWithinLimits():
+    assert crypto.kdfParameters().isWithinLimits()
+
+@pytest.mark.parametrize("outOfLimits", [
+    crypto.kdfParameters(0, 65536, 4),          # too few passes
+    crypto.kdfParameters(3, 10**9, 4),          # far too much memory
+    crypto.kdfParameters(3, 65536, 9),          # too many lanes
+    crypto.kdfParameters("3", 65536, 4),        # text where a number belongs
+])
+def test_kdfParametersOutsideLimitsAreRejected(outOfLimits):
+    assert not outOfLimits.isWithinLimits()
+
+def test_kdfParametersCannotBeChanged():
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        crypto.kdfParameters().time_cost = 1
+
+def test_vaultFormatCannotBeChanged():
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        vaultFormat().nonce_bytes = 8
 
 # AES-GCM tests
 def test_encryptDecryptRoundTrip(key: bytearray):
@@ -106,10 +140,10 @@ def test_encryptDecryptRoundTrip(key: bytearray):
 def test_encryptUsesFreshNonceEveryTime(key: bytearray):
     first = crypto.encrypt(key, b"same", b"aad")
     second = crypto.encrypt(key, b"same", b"aad")
-    assert len(first[0]) == crypto.NONCE_LENGTH == 12
+    assert len(first[0]) == vaultFormat().nonce_bytes == 12
     assert first[0] != second[0]
     assert first[1] != second[1]
-    
+
 def test_ciphertextDoesNotContainPlaintext(key: bytearray):
     _, ciphertext = crypto.encrypt(key, b"hunter2-password", b"aad")
     assert b"hunter2" not in ciphertext
@@ -127,7 +161,7 @@ def test_decryptRejectsModifiedAssociatedData(key: bytearray):
 
 def test_decryptRejectsWrongKey(salt: bytes, key: bytearray):
     nonce, ciphertext = crypto.encrypt(key, b"secret data", b"aad")
-    wrongKey = crypto.deriveKey("wrong password", salt, *FAST)
+    wrongKey = crypto.deriveKey("wrong password", salt, FAST)
     with pytest.raises(vaultCorruptedError):
         crypto.decrypt(wrongKey, nonce, ciphertext, b"aad")
 
@@ -138,20 +172,20 @@ def test_decryptRejectsWrongNonceLength(key: bytearray):
         
 # Verifier tests
 def test_verifierAcceptsCorrectKey(salt: bytes, key: bytearray):
-    header = crypto.encodeHeader(crypto.FORMAT_VERSION, salt, *FAST)
+    header = crypto.encodeHeader(vaultFormat().version, salt, FAST)
     nonce, ciphertext = crypto.makeVerifier(key, header)
     assert crypto.checkVerifier(key, nonce, ciphertext, header) is True
 
 def test_verifierRejectsWrongPassword(salt: bytes, key: bytearray):
-    header = crypto.encodeHeader(crypto.FORMAT_VERSION, salt, *FAST)
+    header = crypto.encodeHeader(vaultFormat().version, salt, FAST)
     nonce, ciphertext = crypto.makeVerifier(key, header)
-    wrongKey = crypto.deriveKey("wrong password", salt, *FAST)
+    wrongKey = crypto.deriveKey("wrong password", salt, FAST)
     assert crypto.checkVerifier(wrongKey, nonce, ciphertext, header) is False
 
 def test_verifierRejectsChangedKdfSettings(salt: bytes, key: bytearray):
-    header = crypto.encodeHeader(crypto.FORMAT_VERSION, salt, *FAST)
+    header = crypto.encodeHeader(vaultFormat().version, salt, FAST)
     nonce, ciphertext = crypto.makeVerifier(key, header)
-    weakerHeader = crypto.encodeHeader(crypto.FORMAT_VERSION, salt, 1, 1024, 2)
+    weakerHeader = crypto.encodeHeader(vaultFormat().version, salt, crypto.kdfParameters(1, 1024, 2))
     assert crypto.checkVerifier(key, nonce, ciphertext, weakerHeader) is False
     
 # Associated Data tests
@@ -160,7 +194,7 @@ def test_entryAadDependsOnEveryField():
     assert crypto.encodeEntryAad("id-2", "2026-01-01", "2026-01-02") != base
     assert crypto.encodeEntryAad("id-1", "2026-01-09", "2026-01-02") != base
     assert crypto.encodeEntryAad("id-1", "2026-01-01", "2026-01-09") != base
-    
+
 def test_aadFieldBoundariesCannotBeShifted():
     # Without length prefixes both of these would encode as "abcd".
     assert crypto.encodeEntryAad("ab", "c", "d") != crypto.encodeEntryAad("a", "bc", "d")
@@ -179,7 +213,7 @@ def test_breachStateCannotMoveToAnotherEntry(key: bytearray):
 # Wipe tests
 def test_wipeOverwritesKeyWithZeros(key: bytearray):
     crypto.wipe(key)
-    assert key == bytearray(crypto.KEY_LENGTH)
+    assert key == bytearray(vaultFormat().key_bytes)
 
 def test_wipeAcceptsNone():
     crypto.wipe(None)       # must not raise
