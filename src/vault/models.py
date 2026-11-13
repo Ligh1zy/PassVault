@@ -21,7 +21,6 @@ class vaultFormat:
     nonce_bytes: int = 12                                   # AES-GCM nonce
     key_bytes: int = 32                                     # AES-256 key
     verifier_plaintext: bytes = b"PassVault verifier v1"
-    text_encoding: str = "utf-8"
     
 # The vault's lifecycle state
 class vaultState(Enum):

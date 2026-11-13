@@ -2,16 +2,13 @@ import json
 from .models import entryDraft, vaultFormat
 from .errors import vaultCorruptedError
 
-# Constant varibale for the exact fields stored inside an entry's encrypted payload
-ENTRY_FIELDS = ("service", "username", "password", "category", "notes")
-
 # Shared JSON helper functions
 # Serializing a dictionary to compact UTF-8 JSON bytes
 def toJSONBytes(data: dict) -> bytes:
     compactSeparators = (",", ":")
     # Both permissions are false to ensure valid JSON files and allowing accents (like ñ and é)
     text = json.dumps(data, ensure_ascii = False, allow_nan = False, separators = compactSeparators)
-    return text.encode(vaultFormat().text_encoding)
+    return text.encode("utf-8")
 
 # Parses UTF-8 JSON bytes that must contain a dictionary
 def fromJSONBytes(data: bytes) -> dict:

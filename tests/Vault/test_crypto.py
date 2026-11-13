@@ -1,9 +1,10 @@
 import time
 import unicodedata
 import pytest
+import dataclasses
 from vault import crypto
 from vault.errors import vaultCorruptedError
-from vault.models import entryDraft
+from vault.models import entryDraft, valueRange, vaultFormat
 from vault.payload import (
     decodeBreachState,
     decodePayload,

@@ -49,7 +49,8 @@ def newNonce() -> bytes:
 
 # Key derivation functions 
 # Derive the 256-bit vault key from the master password with Argon2id
-def deriveKey(masterPassword: str, salt: bytes, timeCost: int, memoryCost: int, parallelism: int) -> bytearray:
+def deriveKey(masterPassword: str, salt: bytes, settings: kdfParameters) -> bytearray:
+    fileFormat = vaultFormat()
     normalized = unicodedata.normalize("NFC", masterPassword)
     rawKey = hash_secret_raw(
         secret = normalized.encode("utf-8"),
@@ -63,19 +64,19 @@ def deriveKey(masterPassword: str, salt: bytes, timeCost: int, memoryCost: int, 
     return bytearray(rawKey)
 
 # Function for one throwaway derivation and returns how long it took in seconds.
-def timeDerivation(timeCost: int, memoryCost: int, parallelism: int) ->float:
+def timeDerivation(settings: kdfParameters) -> float:
     start = time.perf_counter()
     sampleKey = deriveKey("calibration-sample", newSalt(), settings)
     elapsed = time.perf_counter() - start
     wipe(sampleKey)
     return elapsed
 
-# Calibration function that measures a derivation with the defaults, then scales the number of passes toward TARGET_SECONDS.
+# Calibration function that measures a derivation with the defaults, then scales the number of passes toward the target time.
 # Called once by create(); the chosen values are stored in VaultMetadata, so unlock() always reuses them.
 def calibrateKDF(policy: calibrationPolicy = calibrationPolicy()) -> kdfParameters:
     timeCostLimits = kdfLimits().time_cost
     settings = kdfParameters()
-    for _ in range(policy.max_measurements):
+    for calibrationAttempt in range(policy.max_measurements):
         elapsed = timeDerivation(settings)
         if policy.min_seconds <= elapsed <= policy.max_seconds:
             break
@@ -106,7 +107,7 @@ def encrypt(key: bytearray, plaintext: bytes, associatedData: bytes) -> tuple[by
 
 # Decrypt and verify. Raises vaultCorruptedError if anything was changed.
 def decrypt(key: bytearray, nonce: bytes, ciphertext: bytes, associatedData: bytes) -> bytes:
-    if len(nonce) != NONCE_LENGTH:
+    if len(nonce) != vaultFormat().nonce_bytes:
         raise vaultCorruptedError()
     try:
         return AESGCM(key).decrypt(nonce, ciphertext, associatedData)
@@ -134,8 +135,7 @@ def encodeFields(*fields: bytes) -> bytes:
 
 # Same as encodeFields, for a label followed by text values
 def encodeTextFields(label: bytes, *texts: str) -> bytes:
-    encoding = vaultFormat().text_encoding
-    return encodeFields(label, *(text.encode(encoding) for text in texts))
+    return encodeFields(label, *(text.encode("utf-8") for text in texts))
 
 # Associated data for the verifier: binds the KDF settings to the key check
 def encodeHeader(formatVersion: int, salt: bytes, settings: kdfParameters) -> bytes:
