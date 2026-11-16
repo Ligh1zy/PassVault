@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 import pytest
 
-from gui.contracts import EntryDraft
+from gui.demo.contracts import EntryDraft
 from gui.demo import DemoVault
 from vault.errors import (
     authenticationFailedError,

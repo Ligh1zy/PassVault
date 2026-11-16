@@ -1,5 +1,5 @@
 from PyQt6.QtCore import pyqtSignal
-from .contracts import EntryDraft
+from vault.models import entryDraft
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSpinBox,
@@ -51,7 +51,7 @@ class LoginView(Page):
         self.layout.addWidget(self.showPassword)
         self.message = QLabel()
         self.layout.addWidget(self.message)
-        self.submit = button("Open demo vault", lambda: self.unlockRequested.emit(self.master.text()), self.layout)
+        self.submit = button("Unlock vault", lambda: self.unlockRequested.emit(self.master.text()), self.layout)
         self.setupButton = button("First time? Set up a vault", self.setupRequested.emit, self.layout)
 
     def setBusy(self, busy):
@@ -166,7 +166,7 @@ class VaultListView(Page):
         button("View / edit selected entry", self.edit_selected, layout)
 
     def refresh_entries(self):
-        """Rebuild category choices and table rows from the current demo data."""
+        """Rebuild category choices and table rows from the current vault summaries."""
         selected = self.category.currentText()
         # Rebuilding the combo box emits change signals; suppress them here to
         # avoid recursively calling this method while the options are incomplete.
@@ -238,7 +238,7 @@ class CredentialDetailView(Page):
         self.entry_message = QLabel()
         layout.addWidget(self.entry_message)
         actions = QHBoxLayout()
-        button("Save demo entry", self.saveRequested.emit, actions)
+        button("Save entry", self.saveRequested.emit, actions)
         self.delete_button = button("Delete", self.requestDelete, actions)
         button("Cancel", self.cancelRequested.emit, actions)
         layout.addLayout(actions)
@@ -253,7 +253,7 @@ class CredentialDetailView(Page):
         self.delete_button.setEnabled(entry is not None)
 
     def collectDraft(self):
-        return EntryDraft(service=self.fields["service"].text().strip(),
+        return entryDraft(service=self.fields["service"].text().strip(),
                           username=self.fields["username"].text(),
                           password=self.fields["password"].text(),
                           category=self.fields["category"].text().strip(),
