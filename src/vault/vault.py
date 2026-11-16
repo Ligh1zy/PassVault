@@ -4,11 +4,11 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Protocol
 from . import crypto
 from .payload import decodeBreachState, decodePayload, encodeBreachState, encodePayload
-from .models import (breachStateRow, entry, entryDraft, entryRow, entrySummary, metadataRow, vaultState)
+from .models import (breachStateRow, entry, entryDraft, entryRow, entrySummary, metadataRow, vaultFormat, vaultState)
 from .errors import (authenticationFailedError, entryNotFoundError, invalidEntryError, vaultAlreadyExistsError,
                     vaultCorruptedError, vaultLockedError, vaultNotFoundError, vaultStateError,
                     vaultStorageError, weakMasterPasswordError)
@@ -16,16 +16,6 @@ from .errors import (authenticationFailedError, entryNotFoundError, invalidEntry
 # PassVault's single entry point for creating, unlocking, and locking the encrypted credential store (logic layer).
 # The GUI and the analysis module talk only to a vault object. The vault talks
 # only to the Repository (data layer), and only ever hands it encrypted values, identifiers, and timestamps.
-
-# Constants and the Repository contract
-MIN_MASTER_PASSWORD_LENGTH = 12
-DEFAULT_AUTO_LOCK_SECONDS = 300
-
-# The draft fields that may never be empty or only spaces
-REQUIRED_FIELDS = ("service", "password")
-
-# Exceptions the Repository may raise when the database cannot be read or written.
-STORAGE_ERRORS = (sqlite3.Error, OSError)
 
 # The class which calls from Repository
 class repositoryProtocol(Protocol):
@@ -61,41 +51,38 @@ def fromIso(text: str) -> datetime:
 @contextmanager
 # Function to turn any database or file error inside the with-block into vaultStorageError
 def storageErrors() -> Iterator[None]:
+    storageFailures = (sqlite3.Error, OSError)     # what the Repository raises when the database cannot be used
     try:
         yield
-    except STORAGE_ERRORS as error:
+    except storageFailures as error:
         raise vaultStorageError() from error
     
-# Checking that a value is a real whole number (not True/False) inside the allowed range
-def isIntInRange(value: object, bounds: tuple[int, int]) -> bool:
-    return (isinstance(value, int) and not isinstance(value, bool)
-            and bounds[0] <= value <= bounds[1])
-    
+# The three Argon2id settings stored in the metadata row, as one value
+def kdfParametersFor(metadata: metadataRow) -> crypto.kdfParameters:
+    return crypto.kdfParameters(
+        time_cost = metadata.kdf_time_cost,
+        memory_cost_kib = metadata.kdf_memory_cost,
+        parallelism = metadata.kdf_parallelism,
+    )
+
 # Function to reject vault metadata that PassVault could not have written, before any key derivation
 def validateMetadata(metadata: metadataRow) -> None:
+    fileFormat = vaultFormat()
     valid = (
-        metadata.format_version == crypto.FORMAT_VERSION
+        metadata.format_version == fileFormat.version
         and isinstance(metadata.kdf_salt, bytes)
-        and len(metadata.kdf_salt) == crypto.SALT_LENGTH
+        and len(metadata.kdf_salt) == fileFormat.salt_bytes
         and isinstance(metadata.verifier_nonce, bytes)
-        and len(metadata.verifier_nonce) == crypto.NONCE_LENGTH
+        and len(metadata.verifier_nonce) == fileFormat.nonce_bytes
         and isinstance(metadata.verifier_ciphertext, bytes)
-        and isIntInRange(metadata.kdf_time_cost, crypto.TIME_COST_RANGE)
-        and isIntInRange(metadata.kdf_memory_cost, crypto.MEMORY_COST_RANGE)
-        and isIntInRange(metadata.kdf_parallelism, crypto.PARALLELISM_RANGE)
+        and kdfParametersFor(metadata).isWithinLimits()
     )
     if not valid:
         raise vaultCorruptedError()
     
 # Build function that ties the verifier to the stored key derivation settings 
 def headerFor(metadata: metadataRow) -> bytes:
-    return crypto.encodeHeader(
-        metadata.format_version,
-        metadata.kdf_salt,
-        metadata.kdf_time_cost,
-        metadata.kdf_memory_cost,
-        metadata.kdf_parallelism,
-    )
+    return crypto.encodeHeader(metadata.format_version, metadata.kdf_salt, kdfParametersFor(metadata))
 
 # Function to decrypt one stored row into an entry
 def decryptEntry(key: bytearray, row: entryRow) -> entry:
@@ -130,10 +117,11 @@ def encryptEntry(key: bytearray, entryId: str, draft: entryDraft,
 def validateDraft(draft: entryDraft) -> None:
     if not isinstance(draft, entryDraft):
         raise TypeError("Entries must be saved from an entryDraft.")
-    for name in ("service", "username", "password", "category", "notes"):
+    requiredFields = ("service", "password")      # May never be empty or only spaces
+    for name in entryDraft.fieldNames():
         if not isinstance(getattr(draft, name), str):
             raise invalidEntryError(name)
-    for name in REQUIRED_FIELDS:
+    for name in requiredFields:
         if not getattr(draft, name).strip():
             raise invalidEntryError(name)
         
@@ -153,9 +141,10 @@ def sortKey(item: entry) -> tuple[str, str]:
 # The vault class
 # Owns the vault state machine, the derived key, and the decrypted entries
 class vault:
-    def __init__(self, repository: repositoryProtocol, auto_lock_seconds: float = DEFAULT_AUTO_LOCK_SECONDS) -> None:
+    # auto_lock: how long the vault may sit idle before lockIfIdle() locks it
+    def __init__(self, repository: repositoryProtocol, auto_lock: timedelta = timedelta(minutes = 5)) -> None:
         self.repository = repository
-        self.auto_lock_seconds = auto_lock_seconds
+        self.auto_lock = auto_lock
         self.state_lock = threading.Lock()
         self._state = vaultState.SEALED
         self.attempt = 0                       # increases on every create/unlock/lock
@@ -230,23 +219,24 @@ class vault:
     
     # Function to derive the key for a brand-new vault and save its metadata
     def createNew(self, masterPassword: str) -> tuple[bytearray, dict[str, entry]]:
-        if len(masterPassword) < MIN_MASTER_PASSWORD_LENGTH:
-            raise weakMasterPasswordError()
+        minimumLength = 12
+        if len(masterPassword) < minimumLength:
+            raise weakMasterPasswordError(minimumLength)
         if self.repository.load_metadata() is not None:
             raise vaultAlreadyExistsError()
-        timeCost, memoryCost, parallelism = crypto.calibrateKDF()
+        formatVersion = vaultFormat().version
+        settings = crypto.calibrateKDF()
         salt = crypto.newSalt()
-        key = crypto.deriveKey(masterPassword, salt, timeCost, memoryCost, parallelism)
+        key = crypto.deriveKey(masterPassword, salt, settings)
         try:
-            header = crypto.encodeHeader(crypto.FORMAT_VERSION, salt,
-                                         timeCost, memoryCost, parallelism)
+            header = crypto.encodeHeader(formatVersion, salt, settings)
             verifierNonce, verifierCiphertext = crypto.makeVerifier(key, header)
             self.repository.save_metadata(metadataRow(
-                format_version = crypto.FORMAT_VERSION,
+                format_version = formatVersion,
                 kdf_salt = salt,
-                kdf_time_cost = timeCost,
-                kdf_memory_cost = memoryCost,
-                kdf_parallelism = parallelism,
+                kdf_time_cost = settings.time_cost,
+                kdf_memory_cost = settings.memory_cost_kib,
+                kdf_parallelism = settings.parallelism,
                 verifier_nonce = verifierNonce,
                 verifier_ciphertext = verifierCiphertext,
                 created_at = toIso(now()),
@@ -261,13 +251,7 @@ class vault:
         if metadata is None:
             raise vaultNotFoundError()
         validateMetadata(metadata)
-        key = crypto.deriveKey(
-            masterPassword,
-            metadata.kdf_salt,
-            metadata.kdf_time_cost,
-            metadata.kdf_memory_cost,
-            metadata.kdf_parallelism,
-        )
+        key = crypto.deriveKey(masterPassword, metadata.kdf_salt, kdfParametersFor(metadata))
         try:
             if not crypto.checkVerifier(key, metadata.verifier_nonce,
                                         metadata.verifier_ciphertext, headerFor(metadata)):
@@ -276,7 +260,7 @@ class vault:
             decrypted: dict[str, entry] = {}
             for row in self.repository.load_all_entries():
                 if row.id in decrypted:
-                    raise vaultCorruptedError()     # duplicate identifier
+                    raise vaultCorruptedError()
                 decrypted[row.id] = decryptEntry(key, row)
         except BaseException:
             crypto.wipe(key)
@@ -314,7 +298,7 @@ class vault:
             self.requireUnlocked()
             return sorted(self._entries.values(), key=sortKey)
         
-    #  Changing entries functions
+    # Changing entries functions
     # Function to add a new entry and return it with its new id and timestamps
     def addEntry(self, draft: entryDraft) -> entry:
         validateDraft(draft)
@@ -359,7 +343,6 @@ class vault:
             self.findEntry(entry_id)
             with storageErrors():
                 # Deleted explicitly instead of relying only on ON DELETE CASCADE,
-                # which SQLite ignores unless foreign keys are switched on.
                 self.repository.delete_breach_state(entry_id)
                 self.repository.delete_entry(entry_id)
             del self._entries[entry_id]
@@ -386,7 +369,7 @@ class vault:
             results: dict[str, dict] = {}
             for row in rows:
                 if row.entry_id in results:
-                    raise vaultCorruptedError()      # two results for the same entry
+                    raise vaultCorruptedError()
                 decoded = decryptBreachState(key, row)
                 if row.entry_id in self._entries:    # ignore results left over from deleted entries
                     results[row.entry_id] = decoded
@@ -404,7 +387,7 @@ class vault:
         with self.state_lock:
             if self._state is not vaultState.UNLOCKED:
                 return False
-            if time.monotonic() - self.last_activity < self.auto_lock_seconds:
+            if time.monotonic() - self.last_activity < self.auto_lock.total_seconds():
                 return False
             self.sealNow()
             return True
