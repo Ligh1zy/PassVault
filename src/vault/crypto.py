@@ -12,7 +12,7 @@ import unicodedata
 # Constants for the cryptographic module
 FORMAT_VERSION = 1      # Stored in VaultMetadata.format_version
 SALT_LENGTH = 16        # bytes, Argon2id salt
-NONCE_LENGTH = 32       # bytes, AES-GCM nonce
+NONCE_LENGTH = 12       # bytes, standard AES-GCM nonce
 KEY_LENGTH = 32         # bytes -> AES-256
 
 # Argon2id starting point for new vaults (argon2-cffi's RFC 9106 low-memory profile).
@@ -146,7 +146,7 @@ def encodeBreachAad(entryId: str, lastUpdateAt: str) -> bytes:
     return encodeFields(
         b"breach",
         entryId.encode("utf-8"),
-        lastUpdateAtcode("utf-8")
+        lastUpdateAt.encode("utf-8")
     )
     
 # Function for clearing the key from memory (used by lock())
@@ -157,4 +157,3 @@ def wipe(buffer: bytearray | None) -> None:
         buffer[index] = 0
     
     
-

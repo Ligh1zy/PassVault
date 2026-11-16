@@ -1,0 +1,247 @@
+"""Application coordinator. Default startup uses an explicit demo backend.
+
+The package is normally launched through ``src/main.py``. The import fallback
+also supports running this file directly during GUI development.
+"""
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QEvent, QTimer
+from PyQt6.QtWidgets import QApplication, QLabel, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+
+if __package__:
+    from .contracts import VaultBackend
+    from .demo import DemoVault
+    from .views import (LoginView, FirstRunSetupScreen, VaultListView,
+                        CredentialDetailView, PasswordGeneratorDialog,
+                        SecurityDashboard)
+    from .session import VaultSession
+else:
+    # Direct execution does not establish the ``gui`` package. Add ``src`` to
+    # the module path, then import through the package so internal relative
+    # imports in views and demo keep working.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from gui.contracts import VaultBackend
+    from gui.demo import DemoVault
+    from gui.views import (LoginView, FirstRunSetupScreen, VaultListView,
+                           CredentialDetailView, PasswordGeneratorDialog,
+                           SecurityDashboard)
+    from gui.session import VaultSession
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, backend: VaultBackend | None = None, generator=None):
+        super().__init__()
+        backend = backend if backend is not None else DemoVault()
+        self.session = VaultSession(backend, generator, self)
+        self._closing = False
+        self._copied = None
+        self.setWindowTitle('PassVault')
+        self.resize(900, 600)
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        if isinstance(backend, DemoVault):
+            notice = QLabel(
+                'DATABASE DEMO • Authenticated, encrypted SQLite storage. '
+                'Use fictional credentials only.'
+            )
+            notice.setWordWrap(True)
+            layout.addWidget(notice)
+        self.pages = QStackedWidget()
+        layout.addWidget(self.pages)
+        self.setCentralWidget(root)
+        self.login = LoginView()
+        self.setup = FirstRunSetupScreen()
+        self.vault = VaultListView()
+        self.editor = CredentialDetailView()
+        self.dashboard = SecurityDashboard()
+        self.generatorDialog = PasswordGeneratorDialog(self)
+        for page in (self.login, self.setup, self.vault, self.editor, self.dashboard):
+            self.pages.addWidget(page)
+        if isinstance(backend, DemoVault):
+            self.login.submit.setText('Unlock demo vault')
+            self.setup.submit.setText('Create demo vault')
+            if not backend.exists:
+                self.pages.setCurrentWidget(self.setup)
+        else:
+            self.login.submit.setText('Unlock')
+            self.setup.submit.setText('Create vault')
+        self.login.setupRequested.connect(self.showSetup)
+        self.setup.backRequested.connect(self.showLogin)
+        self.login.unlockRequested.connect(lambda password: self.startUnlock('unlock', password))
+        self.setup.createRequested.connect(lambda password: self.startUnlock('create', password))
+        self.vault.addRequested.connect(lambda: self.session.loadEntry(None))
+        self.vault.entrySelected.connect(self.session.loadEntry)
+        self.vault.lockRequested.connect(self.session.lock)
+        self.vault.dashboardRequested.connect(self.showDashboard)
+        self.vault.generatorRequested.connect(self.showGenerator)
+        self.editor.generatorRequested.connect(self.showGenerator)
+        self.editor.saveRequested.connect(self.saveEntry)
+        self.editor.deleteRequested.connect(self.session.deleteEntry)
+        self.editor.cancelRequested.connect(self.showVault)
+        self.editor.copyRequested.connect(self.copyPassword)
+        self.dashboard.backRequested.connect(self.showVault)
+        self.dashboard.entrySelected.connect(self.session.loadEntry)
+        self.generatorDialog.generationRequested.connect(self.session.generatePassword)
+        self.generatorDialog.passwordSelected.connect(self.usePassword)
+        self.generatorDialog.generate.setEnabled(generator is not None)
+        self.session.busyChanged.connect(self.setLifecycleBusy)
+        self.session.unlocked.connect(self.unlockSucceeded)
+        self.session.unlockFailed.connect(self.unlockFailed)
+        self.session.locked.connect(self.locked)
+        self.session.entriesLoaded.connect(self.displayVault)
+        self.session.entryLoaded.connect(self.displayEntry)
+        self.session.entriesChanged.connect(self.entryChangeSucceeded)
+        self.session.operationFailed.connect(self.operationFailed)
+        self.session.passwordGenerated.connect(self.generatorDialog.setGeneratedPassword)
+        self.session.readyToClose.connect(self.finishClose)
+        self.idleCheckTimer = QTimer(self)
+        self.idleCheckTimer.setInterval(1000)
+        self.idleCheckTimer.timeout.connect(self.checkIdleLock)
+        self.idleCheckTimer.start()
+        QApplication.instance().installEventFilter(self)
+
+    def showSetup(self):
+        self.login.clearPassword()
+        self.pages.setCurrentWidget(self.setup)
+
+    def showLogin(self):
+        self.setup.clearPasswords()
+        self.pages.setCurrentWidget(self.login)
+
+    def startUnlock(self, operation, password):
+        self.login.showError('')
+        self.setup.showError('')
+        self.login.clearPassword()
+        self.setup.clearPasswords()
+        self.session.startUnlock(operation, password)
+
+    def setLifecycleBusy(self, busy):
+        self.login.setBusy(busy)
+        self.setup.setBusy(busy)
+
+    def unlockSucceeded(self):
+        self.session.loadEntries()
+
+    def unlockFailed(self, error):
+        # Do not expose arbitrary backend exception text, which could contain secrets.
+        message = 'Unable to open vault. Check your password and vault file.'
+        self.login.showError(message)
+        self.setup.showError(message)
+
+    def showVault(self):
+        self.session.loadEntries()
+
+    def displayVault(self, entries):
+        self.editor.clearSensitiveData()
+        self.vault.displayEntries(entries)
+        self.pages.setCurrentWidget(self.vault)
+
+    def showEntry(self, entryId):
+        self.session.loadEntry(entryId)
+
+    def displayEntry(self, entry):
+        self.editor.displayEntry(entry)
+        self.pages.setCurrentWidget(self.editor)
+
+    def saveEntry(self):
+        if not self.session.is_open:
+            return
+        draft = self.editor.collectDraft()
+        if not draft.service or not draft.password:
+            self.editor.entry_message.setText('Service and password are required.')
+            return
+        self.session.saveEntry(self.editor.entryId, draft)
+
+    def entryChangeSucceeded(self):
+        self.dashboard.clearReport()
+        self.session.loadEntries()
+
+    def operationFailed(self, operation):
+        if operation == 'read_vault':
+            self.login.showError('Unable to read the vault.')
+        elif operation == 'read_entry':
+            self.login.showError('Unable to read the entry.')
+        elif operation == 'save_entry':
+            self.editor.entry_message.setText(
+                'Unable to save the entry. Your draft has been kept.')
+        elif operation == 'delete_entry':
+            self.editor.entry_message.setText('Unable to delete the entry.')
+        elif operation == 'generate_password':
+            self.generatorDialog.clearPassword()
+
+    def showDashboard(self):
+        if self.session.is_open:
+            self.pages.setCurrentWidget(self.dashboard)
+
+    def showGenerator(self):
+        if self.session.is_open:
+            self.generatorDialog.open()
+
+    def usePassword(self, password):
+        if self.session.is_open:
+            if self.pages.currentWidget() is not self.editor:
+                self.session.loadEntry(None)
+            self.editor.setGeneratedPassword(password)
+
+    def copyPassword(self, password):
+        if self.session.is_open:
+            QApplication.clipboard().setText(password)
+            self._copied = password
+
+    def recordActivity(self):
+        self.session.recordActivity()
+
+    def eventFilter(self, watched, event):
+        if (isinstance(watched, QWidget) and (watched is self or self.isAncestorOf(watched))
+                and event.type() in (QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress,
+                                     QEvent.Type.MouseMove, QEvent.Type.Wheel)):
+            self.recordActivity()
+        return super().eventFilter(watched, event)
+
+    def checkIdleLock(self):
+        self.session.checkIdleLock()
+
+    def clearSensitiveViews(self):
+        self.login.clearPassword()
+        self.setup.clearPasswords()
+        self.vault.clearEntries()
+        self.editor.clearSensitiveData()
+        self.generatorDialog.reject()
+        self.generatorDialog.clearPassword()
+        self.dashboard.clearReport()
+        if self._copied is not None and QApplication.clipboard().text() == self._copied:
+            QApplication.clipboard().clear()
+        self._copied = None
+
+    def locked(self):
+        self.clearSensitiveViews()
+        self.showLogin()
+
+    def closeEvent(self, event):
+        self._closing = True
+        self.session.beginClose()
+        if self.session.is_busy:
+            event.ignore()
+        else:
+            QApplication.instance().removeEventFilter(self)
+            event.accept()
+
+    def finishClose(self):
+        if self._closing and not self.session.is_busy:
+            self.close()
+
+
+# Compatibility with the original launcher/imports.
+PassVaultWindow = MainWindow
+
+
+def run():
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(run())
