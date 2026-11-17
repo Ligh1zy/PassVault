@@ -17,8 +17,10 @@ class ReportAggregator:
     @staticmethod
     def calculate_summary(results):
         total = len(results)
+        
+        weak_labels = {"Very Weak", "Weak"}
         weak = sum(
-            item.strength_label == "Very weak" 
+            item.strength_label in weak_labels
             for item in results)
         reused = sum(
             item.is_reused 
@@ -30,15 +32,12 @@ class ReportAggregator:
             item.audit_status != AuditStatus.OK 
             for item in results)
         flagged = sum(
-            item.strength_label == "Very weak"
+            item.strength_label in weak_labels
             or item.is_reused
             or item.breach_status == BreachStatus.BREACHED
             for item in results
         )
-        health = (
-            100 
-            if total == 0 
-            else round(100 * (total - flagged) / total)
+        health = (100 if total == 0 else round(100 * (total - flagged) / total)
         )
 
         return ReportSummary(

@@ -38,6 +38,17 @@ class StrengthScorer:
         #implements incorrectly
         if not isinstance(user_inputs, list):
             raise TypeError("user_inputs must be a list")
+        
+        if not all(isinstance(value, str) for value in user_inputs):
+            raise TypeError("Every user_inputs element must be a string.")
+        
+        try:
+            from zxcvbn import zxcvbn as zxcvbn_analyze
+        except ImportError as error:
+            raise ImportError(
+                "The zxcvbn is required. Please install it using:"
+                "python -m pip install zxcvbn"
+            ) from error
             
         #Perform the zxcvbn analysis
         result = zxcvbn_analyze(
@@ -48,22 +59,20 @@ class StrengthScorer:
         #Extract the zxcvbn's original score (0-4)
         zxcvbn_score = result["score"]
         
+        if not isinstance(zxcvbn_score, int) or zxcvbn_score not in range(5):
+            raise ValueError("invalid zxcvbn score")
+        
         #Transforms the original score into PassVault's 0-100 scale
         score = zxcvbn_score * 25
         
-        match zxcvbn_score:
-            case 0: 
-                label = "Very Weak"
-            case 1: 
-                label = "Weak"
-            case 2: 
-                label = "Fair"
-            case 3: 
-                label = "Strong"
-            case 4: 
-                label = "Very Strong"
-            case _:
-                raise ValueError("Invalid zxcvbn score.")
+        labels = {
+            0: "Very Weak",
+            1: "Weak",
+            2: "Fair",
+            3: "Strong",
+            4: "Very Strong"
+        }
+        label = labels[zxcvbn_score]
         
         feedback = result["feedback"]
         
@@ -72,10 +81,15 @@ class StrengthScorer:
         if feedback["warning"]:
             weaknesses.append(feedback["warning"])
         
-        weaknesses.extend(feedback["suggestions"])
+        weaknesses.extend(feedback("suggestions", []))
         
         
-        
+        if password.casefold() in self.COMMON_PASSWORDS:
+            common_warning = "This password appears in PassVault's common-password list."
+            if common_warning not in weaknesses:
+                weaknesses.append(common_warning)
+            score = 0
+            label = "Very Weak"
         
         guess_entropy_bits = (
             #Guess entropy using the following mathematical equation:

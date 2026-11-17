@@ -21,10 +21,12 @@ class BreachClient:
     API_URL = "https://api.pwnedpasswords.com/range/"
 
     def __init__(self, cache=None, circuit_breaker=None, timeout=10, opener=None):
-        self.cache = cache or BreachCache()
-        self.circuit_breaker = circuit_breaker or CircuitBreaker()
+        self.cache = cache if cache is not None else BreachCache()
+        self.circuit_breaker = (
+            circuit_breaker if circuit_breaker is not None else CircuitBreaker()
+        )
         self.timeout = timeout
-        self._opener = opener or urllib.request.urlopen
+        self._opener = opener if opener is not None else urllib.request.urlopen
 
     @staticmethod
     def _now():
@@ -41,24 +43,40 @@ class BreachClient:
 
     @staticmethod
     def _parse_response(data):
+        if not isinstance(data, str):
+            raise TypeError("HIBP response must be text.")
+
         parsed = {}
+
         for line in data.splitlines():
             if not line.strip():
                 continue
+
             parts = line.strip().split(":")
             if len(parts) != 2:
-                raise ValueError("Malformed HIBP response")
+                raise ValueError("Malformed HIBP response.")
+
             suffix, count_text = parts
             suffix = suffix.upper()
-            if len(suffix) != 35 or any(c not in "0123456789ABCDEF" for c in suffix):
-                raise ValueError("Malformed HIBP hash suffix")
+
+            if (
+                len(suffix) != 35
+                or any(character not in "0123456789ABCDEF" for character in suffix)
+            ):
+                raise ValueError("Malformed HIBP hash suffix.")
+
             count = int(count_text)
             if count < 0:
-                raise ValueError("Invalid HIBP occurrence count")
+                raise ValueError("Invalid HIBP occurrence count.")
+
             parsed[suffix] = count
+
         return parsed
 
     def check_password(self, password):
+        if not isinstance(password, str):
+            raise TypeError("Password must be a string.")
+        
         # SHA-1 is used only because this is the HIBP Pwned Passwords protocol.
         digest = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
         prefix, suffix = digest[:5], digest[5:]
@@ -79,12 +97,21 @@ class BreachClient:
                 with self._opener(request, timeout=self.timeout) as response:
                     if getattr(response, "status", 200) != 200:
                         raise OSError("HIBP returned a non-success status")
+                    
                     data = response.read().decode("utf-8")
+                    
                 # Validate before caching; invalid responses are never cached.
                 self._parse_response(data)
                 self.cache.put(prefix, data)
                 self.circuit_breaker.record_success()
-            except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, ValueError):
+                
+            except (
+                urllib.error.URLError, 
+                TimeoutError, 
+                OSError, 
+                UnicodeDecodeError, 
+                ValueError
+            ):
                 self.circuit_breaker.record_failure()
                 return self._unknown()
 
@@ -95,6 +122,13 @@ class BreachClient:
 
         if suffix in matches:
             return BreachResult(
-                BreachStatus.BREACHED, matches[suffix], AuditStatus.OK, self._now()
+                BreachStatus.BREACHED, 
+                matches[suffix], 
+                AuditStatus.OK, 
+                self._now()
             )
-        return BreachResult(BreachStatus.CLEAN, 0, AuditStatus.OK, self._now())
+        return BreachResult(
+            BreachStatus.CLEAN, 
+            0, AuditStatus.OK, 
+            self._now()
+        )

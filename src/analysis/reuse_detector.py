@@ -20,11 +20,16 @@ class ReuseDetector:
         groups = {}
         results = {}
         
-        fingerprint = hmac.new(
-            salt,
-            entry.password.encode("utf-8"),
-            hashlib.sha256
-        ).digest()
+        #Create the fingerprints for each password and group matching entries
+        for entry in entries:
+            fingerprint = hmac.new(
+                salt,
+                entry.password.encode("utf-8"),
+                hashlib.sha256
+            ).digest()
+
+            if fingerprint not in groups:
+                groups[fingerprint] = []
         
         #Create a new group if this fingerprint does not exist.
         if fingerprint not in groups:
@@ -36,7 +41,7 @@ class ReuseDetector:
     #Analyze each group
     group_number = 1
     
-    for fingerprint, entry_ids in groups.items():
+    for entry_ids in groups.items():
         
         reuse_count = len(entry_ids)
         reused = reuse_count > 1
