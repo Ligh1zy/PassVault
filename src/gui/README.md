@@ -19,12 +19,10 @@ For development, `app.py` can also be run directly:
 python src/gui/app.py
 ```
 
-Both commands currently start with `DemoVault`, which stores its database at
-`passvault-demo.sqlite3` in the repository root. On the first launch, use setup
-to create it; later launches unlock the same database. Demo mode uses the Vault
-package's Argon2id, AES-GCM, payload, and model helpers, plus a parameterized
-SQLite repository, so it exercises authentication, encrypted persistent CRUD,
-and lock/unlock behavior. Use fictional credentials only.
+Both commands start the real `vault` with `SQLiteRepository`, storing encrypted
+rows in `passvault.sqlite3` in the repository root. First launch opens setup;
+subsequent launches open login. The old `passvault-demo.sqlite3` is not selected
+automatically.
 
 ## Structure
 
@@ -34,8 +32,9 @@ and lock/unlock behavior. Use fictional credentials only.
 | `session.py` | `VaultSession` adapts the Vault interface to Qt signals. It owns unlock-worker state, the current GUI session generation, Vault calls, CRUD coordination, generation requests, and activity forwarding. It has no widget or navigation knowledge. |
 | `views.py` | Contains the login, setup, vault list, credential editor, generator dialog, and security dashboard widgets. Views display data and emit user requests; they do not call Vault directly. |
 | `workers.py` | `UnlockWorker` performs slow create/unlock calls outside the GUI thread and clears its password reference on completion. |
-| `contracts.py` | Defines the temporary presentation DTOs and `VaultBackend` protocol expected by `VaultSession`. A production adapter will map these objects to the final Vault models. |
-| `demo/` | Provides an authenticated, encrypted SQLite backend and repository for end-to-end GUI development while the production Vault is unfinished. |
+| `contracts.py` | Holds provisional analysis display models only. Credential models come directly from `vault.models`. |
+| `repository.py` | Implements the Vault repository protocol using SQLite. |
+| `demo/` | Retains the legacy demo backend for isolated regression checks; application startup does not use it. |
 
 The principal request flow is:
 
@@ -57,10 +56,10 @@ This keeps the responsibilities separate:
 
 ## Entry handling
 
-The vault list receives `EntrySummary` objects, which do not contain passwords.
+The vault list receives `entrySummary` objects, which do not contain passwords.
 Rows retain stable entry IDs so filtering and sorting do not change which entry
 is edited. Opening a row asks `VaultSession` for the full entry. Saving collects
-an `EntryDraft` and sends it to the session for add or update.
+an `entryDraft` and sends it to the session for add or update.
 
 After a successful mutation, the list is loaded again from the backend and the
 security report is invalidated. A failed save leaves the user's draft in the
@@ -87,30 +86,18 @@ dashboard results. It also clears the system clipboard if it still contains the
 password most recently copied by this window. Vault remains responsible for
 discarding keys and decrypted backend data.
 
-## Connecting the production Vault
+## Vault API
 
-Construct `MainWindow` with an object implementing `VaultBackend` and, when
-available, the password generator callable:
+`MainWindow` accepts an actual `vault` instance and defaults to the Vault package's
+`generatePassword` callable. `VaultSession` calls `listSummaries`, `getEntry`,
+`addEntry`, `updateEntry`, `deleteEntry`, `recordActivity`, and `lockIfIdle`
+directly. Views construct `vault.models.entryDraft`; no credential adapter or
+parallel backend protocol is required.
 
-```python
-window = MainWindow(
-    backend=vault_adapter,
-    generator=generate_password,
-)
-```
-
-The backend contract currently covers:
-
-- `create()`, `unlock()`, and `lock()`
-- `record_activity()` and `lock_if_idle()`
-- listing summaries and retrieving a full entry by ID
-- adding, updating, and deleting entries
-
-The adapter should translate between the GUI DTOs and final Vault model types.
-It should also preserve typed Vault errors so the GUI can eventually distinguish
-an incorrect password, corrupted storage, locked access, and persistence errors.
-Until that mapping is stable, unexpected backend exceptions are shown as generic
-messages so their text cannot leak sensitive details.
+Create/unlock remain in a worker. Vault's `state` is authoritative for open access;
+GUI generations prevent stale worker signals from reopening views. Lock requests
+are forwarded immediately, including during unlock. Expected lifecycle and draft
+validation errors use controlled messages; unexpected error text is never shown.
 
 ## Analysis integration
 

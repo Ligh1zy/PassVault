@@ -1,7 +1,7 @@
 # Database demo backend
 
-`DemoVault` exercises the GUI, Vault crypto helpers, and SQLite persistence as
-one working path while the production `vault` class is unfinished.
+`DemoVault` is a legacy integration backend retained for regression tests.
+The application now uses the real `vault` class and `gui.repository.SQLiteRepository`.
 
 The default database is `passvault-demo.sqlite3` in the repository root. It is
 gitignored. Tests pass a temporary path instead.
@@ -19,6 +19,6 @@ Credential fields are serialized and encrypted before they reach
 category, or notes. Repository operations use parameterized SQL and enable
 foreign-key enforcement on every connection.
 
-The backend is still a demo. It uses the GUI's temporary DTO contract, lacks the
+The backend is still a demo. It uses its own legacy DTOs, lacks the
 production Vault state lock and metadata validation, and has no migration or
 recovery process. Use fictional credentials only.

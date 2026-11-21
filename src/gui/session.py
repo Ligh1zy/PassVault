@@ -6,6 +6,8 @@ interface into signals. It contains no widgets and performs no navigation.
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from .workers import UnlockWorker
+from vault.models import vaultState
+from vault.errors import invalidEntryError, vaultLockedError
 
 
 class VaultSession(QObject):
@@ -17,6 +19,7 @@ class VaultSession(QObject):
     entryLoaded = pyqtSignal(object)
     entriesChanged = pyqtSignal()
     operationFailed = pyqtSignal(str)
+    validationFailed = pyqtSignal(str)
     passwordGenerated = pyqtSignal(str)
     readyToClose = pyqtSignal()
 
@@ -34,7 +37,7 @@ class VaultSession(QObject):
 
     @property
     def is_open(self):
-        return self._open
+        return self._open and self.backend.state is vaultState.UNLOCKED
 
     @property
     def is_busy(self):
@@ -81,10 +84,10 @@ class VaultSession(QObject):
             self.readyToClose.emit()
 
     def loadEntries(self):
-        if not self._open:
+        if not self.is_open:
             return
         try:
-            entries = self.backend.list_summaries()
+            entries = self.backend.listSummaries()
         except Exception:
             self.lock()
             self.operationFailed.emit('read_vault')
@@ -92,13 +95,13 @@ class VaultSession(QObject):
             self.entriesLoaded.emit(entries)
 
     def loadEntry(self, entry_id):
-        if not self._open:
+        if not self.is_open:
             return
         if entry_id is None:
             self.entryLoaded.emit(None)
             return
         try:
-            entry = self.backend.get_entry(entry_id)
+            entry = self.backend.getEntry(entry_id)
         except Exception:
             self.lock()
             self.operationFailed.emit('read_entry')
@@ -106,30 +109,34 @@ class VaultSession(QObject):
             self.entryLoaded.emit(entry)
 
     def saveEntry(self, entry_id, draft):
-        if not self._open:
+        if not self.is_open:
             return
         try:
             if entry_id is None:
-                self.backend.add_entry(draft)
+                self.backend.addEntry(draft)
             else:
-                self.backend.update_entry(entry_id, draft)
+                self.backend.updateEntry(entry_id, draft)
+        except invalidEntryError as error:
+            self.validationFailed.emit(error.field)
+        except vaultLockedError:
+            self.lock()
         except Exception:
             self.operationFailed.emit('save_entry')
         else:
             self.entriesChanged.emit()
 
     def deleteEntry(self, entry_id):
-        if not self._open:
+        if not self.is_open:
             return
         try:
-            self.backend.delete_entry(entry_id)
+            self.backend.deleteEntry(entry_id)
         except Exception:
             self.operationFailed.emit('delete_entry')
         else:
             self.entriesChanged.emit()
 
     def generatePassword(self, length):
-        if not self._open or self.generator is None:
+        if not self.is_open or self.generator is None:
             return
         try:
             password = self.generator(length)
@@ -139,11 +146,12 @@ class VaultSession(QObject):
             self.passwordGenerated.emit(password)
 
     def recordActivity(self):
-        if self._open:
-            self.backend.record_activity()
+        if self.is_open:
+            self.backend.recordActivity()
 
     def checkIdleLock(self):
-        if self._open and self.backend.lock_if_idle():
+        if self._open and (self.backend.lockIfIdle()
+                           or self.backend.state is not vaultState.UNLOCKED):
             self._open = False
             self._generation += 1
             self.locked.emit()
@@ -151,10 +159,8 @@ class VaultSession(QObject):
     def lock(self):
         self._generation += 1
         self._open = False
-        # Avoid racing lock() against create()/unlock() in the worker thread.
-        # A stale worker locks the backend itself when it finishes.
-        if self.worker is None:
-            self.backend.lock()
+        # Vault invalidates an in-progress unlock when locked.
+        self.backend.lock()
         self.locked.emit()
 
     def beginClose(self):

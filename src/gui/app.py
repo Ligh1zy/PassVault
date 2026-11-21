@@ -1,4 +1,4 @@
-"""Application coordinator. Default startup uses an explicit demo backend.
+"""Application coordinator. Default startup uses the Vault backend.
 
 The package is normally launched through ``src/main.py``. The import fallback
 also supports running this file directly during GUI development.
@@ -7,11 +7,10 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QTimer
-from PyQt6.QtWidgets import QApplication, QLabel, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 if __package__:
-    from .contracts import VaultBackend
-    from .demo import DemoVault
+    from .repository import SQLiteRepository
     from .views import (LoginView, FirstRunSetupScreen, VaultListView,
                         CredentialDetailView, PasswordGeneratorDialog,
                         SecurityDashboard)
@@ -21,18 +20,24 @@ else:
     # the module path, then import through the package so internal relative
     # imports in views and demo keep working.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from gui.contracts import VaultBackend
-    from gui.demo import DemoVault
+    from gui.repository import SQLiteRepository
     from gui.views import (LoginView, FirstRunSetupScreen, VaultListView,
                            CredentialDetailView, PasswordGeneratorDialog,
                            SecurityDashboard)
     from gui.session import VaultSession
 
 
+from vault import vault, generatePassword
+from vault.errors import (authenticationFailedError, weakMasterPasswordError,
+                          vaultAlreadyExistsError, vaultNotFoundError,
+                          vaultCorruptedError, vaultStorageError)
+
+
 class MainWindow(QMainWindow):
-    def __init__(self, backend: VaultBackend | None = None, generator=None):
+    def __init__(self, backend: vault | None = None, generator=generatePassword):
         super().__init__()
-        backend = backend if backend is not None else DemoVault()
+        backend = backend if backend is not None else vault(
+            SQLiteRepository(Path(__file__).resolve().parents[2] / "passvault.sqlite3"))
         self.session = VaultSession(backend, generator, self)
         self._closing = False
         self._copied = None
@@ -40,13 +45,6 @@ class MainWindow(QMainWindow):
         self.resize(900, 600)
         root = QWidget()
         layout = QVBoxLayout(root)
-        if isinstance(backend, DemoVault):
-            notice = QLabel(
-                'DATABASE DEMO • Authenticated, encrypted SQLite storage. '
-                'Use fictional credentials only.'
-            )
-            notice.setWordWrap(True)
-            layout.addWidget(notice)
         self.pages = QStackedWidget()
         layout.addWidget(self.pages)
         self.setCentralWidget(root)
@@ -58,14 +56,13 @@ class MainWindow(QMainWindow):
         self.generatorDialog = PasswordGeneratorDialog(self)
         for page in (self.login, self.setup, self.vault, self.editor, self.dashboard):
             self.pages.addWidget(page)
-        if isinstance(backend, DemoVault):
-            self.login.submit.setText('Unlock demo vault')
-            self.setup.submit.setText('Create demo vault')
-            if not backend.exists:
+        self.login.submit.setText('Unlock')
+        self.setup.submit.setText('Create vault')
+        try:
+            if not backend.exists():
                 self.pages.setCurrentWidget(self.setup)
-        else:
-            self.login.submit.setText('Unlock')
-            self.setup.submit.setText('Create vault')
+        except vaultStorageError:
+            self.login.showError('Unable to read the vault.')
         self.login.setupRequested.connect(self.showSetup)
         self.setup.backRequested.connect(self.showLogin)
         self.login.unlockRequested.connect(lambda password: self.startUnlock('unlock', password))
@@ -92,6 +89,7 @@ class MainWindow(QMainWindow):
         self.session.entriesLoaded.connect(self.displayVault)
         self.session.entryLoaded.connect(self.displayEntry)
         self.session.entriesChanged.connect(self.entryChangeSucceeded)
+        self.session.validationFailed.connect(self.validationFailed)
         self.session.operationFailed.connect(self.operationFailed)
         self.session.passwordGenerated.connect(self.generatorDialog.setGeneratedPassword)
         self.session.readyToClose.connect(self.finishClose)
@@ -126,6 +124,15 @@ class MainWindow(QMainWindow):
     def unlockFailed(self, error):
         # Do not expose arbitrary backend exception text, which could contain secrets.
         message = 'Unable to open vault. Check your password and vault file.'
+        messages = {
+            authenticationFailedError: 'Incorrect master password.',
+            weakMasterPasswordError: 'The master password must be at least 12 characters long.',
+            vaultAlreadyExistsError: 'A vault already exists. Unlock it instead.',
+            vaultNotFoundError: 'No vault was found. Create one first.',
+            vaultCorruptedError: 'The vault file appears damaged or modified.',
+            vaultStorageError: 'Unable to read or save the vault.',
+        }
+        message = messages.get(type(error), message)
         self.login.showError(message)
         self.setup.showError(message)
 
@@ -156,6 +163,12 @@ class MainWindow(QMainWindow):
     def entryChangeSucceeded(self):
         self.dashboard.clearReport()
         self.session.loadEntries()
+
+    def validationFailed(self, field):
+        labels = {'service': 'Service', 'password': 'Password', 'username': 'Username',
+                  'category': 'Category', 'notes': 'Notes'}
+        label = labels.get(field, 'Entry field')
+        self.editor.entry_message.setText(f'{label} is invalid or missing.')
 
     def operationFailed(self, operation):
         if operation == 'read_vault':

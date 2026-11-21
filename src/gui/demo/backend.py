@@ -1,7 +1,7 @@
 """Persistent demo Vault built from the real Vault crypto helpers.
 
 This backend authenticates and encrypts entries and persists encrypted rows in
-SQLite. It is an integration demo while the production Vault is unfinished.
+SQLite. It is a legacy integration demo; application startup uses the real Vault.
 """
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,7 +23,7 @@ from vault.models import entryDraft as VaultEntryDraft
 from vault.models import entryRow, metadataRow
 from vault.payload import decodePayload, encodePayload
 
-from ..contracts import Entry, EntryDraft, EntrySummary
+from .contracts import Entry, EntryDraft, EntrySummary
 from .repository import DemoRepository
 
 
