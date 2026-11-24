@@ -41,14 +41,6 @@ class StrengthScorer:
         
         if not all(isinstance(value, str) for value in user_inputs):
             raise TypeError("Every user_inputs element must be a string.")
-        
-        try:
-            from zxcvbn import zxcvbn as zxcvbn_analyze
-        except ImportError as error:
-            raise ImportError(
-                "The zxcvbn is required. Please install it using:"
-                "python -m pip install zxcvbn"
-            ) from error
             
         #Perform the zxcvbn analysis
         result = zxcvbn_analyze(
@@ -59,7 +51,7 @@ class StrengthScorer:
         #Extract the zxcvbn's original score (0-4)
         zxcvbn_score = result["score"]
         
-        if not isinstance(zxcvbn_score, int) or zxcvbn_score not in range(5):
+        if type(zxcvbn_score) is not int or zxcvbn_score not in range(5):
             raise ValueError("invalid zxcvbn score")
         
         #Transforms the original score into PassVault's 0-100 scale
@@ -81,7 +73,7 @@ class StrengthScorer:
         if feedback["warning"]:
             weaknesses.append(feedback["warning"])
         
-        weaknesses.extend(feedback("suggestions", []))
+        weaknesses.extend(feedback.get("suggestions", []))
         
         
         if password.casefold() in self.COMMON_PASSWORDS:

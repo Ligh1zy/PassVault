@@ -117,14 +117,25 @@ class AnalysisEngine:
 
     def _get_breach_result(self, entry, saved):
         now = datetime.now(timezone.utc)
-        previous = self._normalize_saved(saved) if saved is not None else None
-        checked_at = self._parse_time(previous.last_checked_at) if previous else None
+        
+        previous = (
+            self._normalize_saved(saved) 
+            if saved is not None 
+            else None
+        )
+        
+        checked_at = (
+            self._parse_time(previous.last_checked_at)
+            if previous 
+            else None
+        )
         
         age = now - checked_at if checked_at is not None else None
+        
         fresh = (
             previous is not None 
             and checked_at is not None 
-            and timedelta(0) <= timedelta(days=30)
+            and timedelta(0) <= age <= timedelta(days=30)
         )
         
         if fresh and previous.audit_status == AuditStatus.OK:

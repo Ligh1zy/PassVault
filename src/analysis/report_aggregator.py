@@ -12,7 +12,6 @@ from .report_models import (
 )
 from datetime import datetime, timezone
 
-
 class ReportAggregator:
     @staticmethod
     def calculate_summary(results):

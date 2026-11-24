@@ -28,42 +28,41 @@ class ReuseDetector:
                 hashlib.sha256
             ).digest()
 
+            #Create a new group if this fingerprint does not exist.
             if fingerprint not in groups:
                 groups[fingerprint] = []
-        
-        #Create a new group if this fingerprint does not exist.
-        if fingerprint not in groups:
-            groups[fingerprint] = []
+                
+            #Add to existing group 
+            groups[fingerprint].append(entry.id)
             
-        #Add to existing group 
-        groups[fingerprint].append(entry.id)
+        #Analyze each group
+        group_number = 1
         
-    #Analyze each group
-    group_number = 1
-    
-    for entry_ids in groups.items():
+        for entry_ids in groups.values():
+            
+            reuse_count = len(entry_ids)
+            reused = reuse_count > 1
+            
+            if reused:
+                group_id = f"Group - {group_number}"
+                group_number += 1
+                
+            else: 
+                group_id = None
         
-        reuse_count = len(entry_ids)
-        reused = reuse_count > 1
+            #Generate the result for every entry
+            for entry_id in entry_ids:
+                
+                results[entry_id] = {
+                    "is_reused" : reused,
+                    "group_id" : group_id,
+                    "reuse_count" : (
+                        reuse_count 
+                        if reused
+                        else 0
+                    )
+                }
+            
+        #Return the analysis without exposing fingerprints or salts
+        return results
         
-        if reused:
-            group_id = f"Group - {group_number}"
-            group_number += 1
-        else: 
-            group_id = None
-    
-    #Generate the result for every entry
-    for entryid in entry_ids:
-        results[entry_id] = {
-            "is_reused" : reused,
-            "group_id" : group_id,
-            "reuse_count" : (
-                reuse_count 
-                if reused
-                else 0
-            )
-        }
-        
-#Return the analysis without exposing fingerprints or salts
-return results
-    
