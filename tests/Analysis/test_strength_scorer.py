@@ -64,7 +64,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result()
 
-        with patch("zxcvbn.zxcvbn", return_value=result) as mock:
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result) as mock:
 
             self.scorer.analyze("SecurePassword123!")
 
@@ -79,7 +79,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         user_inputs = ["Jairon", "PassVault"]
 
-        with patch("zxcvbn.zxcvbn", return_value=result) as mock:
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result) as mock:
 
             self.scorer.analyze(
                 "SecurePassword123!",
@@ -113,7 +113,7 @@ class TestStrengthScorer(unittest.TestCase):
                     score=original_score
                 )
 
-                with patch("zxcvbn.zxcvbn", return_value=result):
+                with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
                     analysis = self.scorer.analyze(
                         "UniquePassword!928"
@@ -142,7 +142,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result(score=4)
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("password")
 
@@ -153,7 +153,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result(score=4)
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("PASSWORD")
 
@@ -164,7 +164,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result(score=4)
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("password")
 
@@ -188,7 +188,7 @@ class TestStrengthScorer(unittest.TestCase):
             warning=warning
         )
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("password")
 
@@ -209,7 +209,7 @@ class TestStrengthScorer(unittest.TestCase):
             warning=warning
         )
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -229,7 +229,7 @@ class TestStrengthScorer(unittest.TestCase):
             suggestions=suggestions
         )
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -244,7 +244,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         del result["feedback"]["suggestions"]
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -259,7 +259,7 @@ class TestStrengthScorer(unittest.TestCase):
             "suggestions": []
         }
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -275,7 +275,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result()
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -295,7 +295,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result()
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -312,7 +312,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result()
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -336,7 +336,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result()
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -346,7 +346,7 @@ class TestStrengthScorer(unittest.TestCase):
 
         result = self.mock_zxcvbn_result()
 
-        with patch("zxcvbn.zxcvbn", return_value=result):
+        with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
             analysis = self.scorer.analyze("MyPassword123")
 
@@ -371,7 +371,7 @@ class TestStrengthScorer(unittest.TestCase):
                     score=invalid_score
                 )
 
-                with patch("zxcvbn.zxcvbn", return_value=result):
+                with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
                     with self.assertRaises(ValueError):
 
@@ -389,7 +389,7 @@ class TestStrengthScorer(unittest.TestCase):
                     score=invalid_score
                 )
 
-                with patch("zxcvbn.zxcvbn", return_value=result):
+                with patch("analysis.strength_scorer.zxcvbn_analyze", return_value=result):
 
                     with self.assertRaises(ValueError):
 
