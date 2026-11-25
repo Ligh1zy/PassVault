@@ -1,15 +1,13 @@
 import json
-from .models import entryDraft
+from .models import entryDraft, vaultFormat
 from .errors import vaultCorruptedError
-
-# Constant varibale for the exact fields stored inside an entry's encrypted payload
-ENTRY_FIELDS = ("service", "username", "password", "category", "notes")
 
 # Shared JSON helper functions
 # Serializing a dictionary to compact UTF-8 JSON bytes
 def toJSONBytes(data: dict) -> bytes:
+    compactSeparators = (",", ":")
     # Both permissions are false to ensure valid JSON files and allowing accents (like ñ and é)
-    text = json.dumps(data, ensure_ascii = False, allow_nan = False, separators = (",", ":"))
+    text = json.dumps(data, ensure_ascii = False, allow_nan = False, separators = compactSeparators)
     return text.encode("utf-8")
 
 # Parses UTF-8 JSON bytes that must contain a dictionary
@@ -25,15 +23,16 @@ def fromJSONBytes(data: bytes) -> dict:
 # Entry payload functions
 # Serialize an entry's five fields into the bytes that get encrypted
 def encodePayload(draft: entryDraft) -> bytes:
-    fields = {name: getattr(draft, name) for name in ENTRY_FIELDS}
+    fields = {name: getattr(draft, name) for name in entryDraft.fieldNames()}
     return toJSONBytes(fields)
 
 # Parses decrypted entry bytes back into an entryDraft
 def decodePayload(data: bytes) -> entryDraft:
     parsed = fromJSONBytes(data)
-    if set(parsed) != set(ENTRY_FIELDS):
+    fieldNames = entryDraft.fieldNames()
+    if set(parsed) != set(fieldNames):
         raise vaultCorruptedError()
-    if not all(isinstance(parsed[name], str) for name in ENTRY_FIELDS):
+    if not all(isinstance(parsed[name], str) for name in fieldNames):
         raise vaultCorruptedError()
     return entryDraft(**parsed)
 

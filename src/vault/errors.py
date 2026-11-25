@@ -9,10 +9,13 @@ class vaultNotFoundError(vaultError): # unlock() was called but no vault file ex
     message = "No vault was found."
     
 class vaultAlreadyExistsError(vaultError): # create() was called but a vault already exists.
-    message = "A vault already exist."
+    message = "A vault already exists."
     
 class weakMasterPasswordError(vaultError): # The master password is shorter than 12 characters at creation.
-    message = "The master password must be at least 12 characters long."
+    def __init__(self, minimum_length: int) -> None:
+        self.message = f"The master password must be at least {minimum_length} characters long."
+        super().__init__()
+        self.minimum_length = minimum_length
     
 class vaultStateError(vaultError): # create() or unlock() was called while the vault was not sealed.
     message = "The vault is busy or already open."
