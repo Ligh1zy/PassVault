@@ -1,7 +1,9 @@
-from .vault import vault
+"""Public Vault package exports."""
+
 from .generator import generatePassword
 from .models import vaultState, entry, entryDraft, entrySummary
-from .errors import (vaultNotFoundError, vaultAlreadyExistsError, weakMasterPasswordError,
+from .vault import vault
+from .errors import (vaultError, vaultNotFoundError, vaultAlreadyExistsError, weakMasterPasswordError,
     vaultStateError, vaultError, authenticationFailedError, vaultCorruptedError,
     vaultLockedError, entryNotFoundError, invalidEntryError, vaultStorageError)
 

@@ -164,4 +164,3 @@ def wipe(buffer: bytearray | None) -> None:
         buffer[index] = 0
     
     
-
