@@ -68,9 +68,11 @@ class ReportSummary:
 
 
 @dataclass
-class SecurityReport:
+class Security_Report:
 #-->Brings the report together
     entries: List[EntryAnalysis]
     summary: ReportSummary
     checked_at: str
     is_partial: bool
+    
+    

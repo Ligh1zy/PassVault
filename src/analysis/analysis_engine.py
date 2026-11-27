@@ -231,3 +231,7 @@ class AnalysisEngine:
 
         self.last_report = ReportAggregator.build_report(self.last_report.entries)
         return self.last_report
+    
+    
+
+
