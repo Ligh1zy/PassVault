@@ -15,7 +15,7 @@ from .report_models import (
 from .strength_scorer import StrengthScorer
 from .reuse_detector import ReuseDetector
 from .breach_client import BreachClient
-from .report_aggregator import ReportAggregator
+from .report_aggregator import ReportAggregator 
 
 
 class AnalysisEngine:
@@ -32,6 +32,16 @@ class AnalysisEngine:
         self.reuse_detector = reuse_detector if reuse_detector is not None else ReuseDetector()
         self.breach_client = breach_client if breach_client is not None else BreachClient()
         self.last_report = None
+
+    @staticmethod
+    def _to_vault_dict(result):
+        """The vault stores breach results as plain JSON data, so enums become their text value."""
+        return {
+            "status": result.status.value,
+            "breach_count": result.breach_count,
+            "audit_status": result.audit_status.value,
+            "last_checked_at": result.last_checked_at,
+        }
 
     @staticmethod
     def _parse_time(value):
@@ -144,7 +154,7 @@ class AnalysisEngine:
         new_result = self.breach_client.check_password(entry.password)
         
         if new_result.audit_status == AuditStatus.OK:
-            self.vault.save_breach_state(entry.id, new_result)
+            self.vault.saveBreachState(entry.id, self._to_vault_dict(new_result))
             return new_result
 
         # Failed refresh: preserve an earlier successful result. If none exists,
@@ -156,7 +166,7 @@ class AnalysisEngine:
     def generate_report(self):
         #Generate once
         entries = list(self.vault.entries())
-        saved_states = self.vault.load_breach_states() or {}
+        saved_states = self.vault.loadBreachStates() or {}
         
         reuse_results = self.reuse_detector.detect_reuse(entries)
         results = []
@@ -212,7 +222,7 @@ class AnalysisEngine:
             fresh = self.breach_client.check_password(entry.password)
             
             if fresh.audit_status == AuditStatus.OK:
-                self.vault.save_breach_state(entry_id, fresh)
+                self.vault.saveBreachState(entry_id, self._to_vault_dict(fresh))
                 item.breach_status = fresh.status
                 item.breach_count = fresh.breach_count
                 item.audit_status = fresh.audit_status
