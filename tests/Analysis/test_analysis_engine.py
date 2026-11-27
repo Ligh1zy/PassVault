@@ -412,7 +412,26 @@ class TestAnalysisEngine:
         result = engine._get_breach_result(entry, saved)
 
         assert len(vault.saved_calls) == 1
-        assert vault.saved_calls[0] == (entry.id, result)
+        
+        saved_entry_id, saved_data = vault.saved_calls[0]
+
+        # Verify the entry ID.
+        assert saved_entry_id == entry.id
+
+        # Verify that the Vault received a dictionary.
+        assert isinstance(saved_data, dict)
+
+        # Verify the dictionary contents.
+        assert saved_data == {
+            "status": "CLEAN",
+            "breach_count": 0,
+            "audit_status": "OK",
+            "last_checked_at": result.last_checked_at
+        }
+
+        # Verify that the returned result remains a BreachResult object.
+        assert isinstance(result, BreachResult)
+
 
     def test_failed_refresh_preserves_previous_successful_result(self):
         entry = self.create_entry()
