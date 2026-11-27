@@ -33,10 +33,11 @@ class FakeVault:
     def entries(self):
         return self._entries
 
-    def load_breach_states(self):
+#load_breach_states
+    def loadBreachStates(self):
         return self._saved_states
-
-    def save_breach_state(self, entry_id, result):
+#save_breach_state
+    def saveBreachState(self, entry_id, result):
         self._saved_states[entry_id] = result
         self.saved_calls.append((entry_id, result))
 
@@ -707,3 +708,5 @@ class TestAnalysisEngine:
         assert updated_report.summary.incomplete_count == 0
         assert updated_report.summary.breached_count == 1
         assert updated_report.is_partial is False
+        
+        
