@@ -84,7 +84,7 @@ class AnalysisEngine:
 
     @staticmethod
     def _normalize_saved(saved):
-        """Accept milestone-style BreachResult objects or equivalent dict records."""
+        #Accept milestone-style BreachResult objects or equivalent dict records.
         if isinstance(saved, BreachResult):
             return saved
         
@@ -94,7 +94,7 @@ class AnalysisEngine:
                 raw_status = "BREACHED" if saved["is_breached"] else "CLEAN"
                 
             status = AnalysisEngine._status_value(raw_status)
-            audit = AnalysisEngine._audit_value(saved.get("audit_status", "OK"))
+            audit = AnalysisEngine._audit_value(saved.get("audit_status", "INCOMPLETE")) #states 'INCOMPLETE' as the default
             
             return BreachResult(
                 status, 
