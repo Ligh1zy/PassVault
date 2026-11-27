@@ -15,7 +15,7 @@ from analysis.report_models import (
     AuditStatus,
     BreachResult,
     BreachStatus,
-    SecurityReport
+    Security_Report
 )
 
 
@@ -471,7 +471,7 @@ class TestAnalysisEngine:
 
         report = engine.generate_report()
 
-        assert isinstance(report, SecurityReport)
+        assert isinstance(report, Security_Report)
 
     def test_generate_report_analyzes_every_entry(self):
         entries = [
@@ -550,7 +550,7 @@ class TestAnalysisEngine:
 
         report = engine.retry_failed_checks([entry.id])
 
-        assert isinstance(report, SecurityReport)
+        assert isinstance(report, Security_Report)
         assert engine.last_report is report
 
     def test_retry_ignores_entries_not_in_report(self):
@@ -707,3 +707,5 @@ class TestAnalysisEngine:
         assert updated_report.summary.incomplete_count == 0
         assert updated_report.summary.breached_count == 1
         assert updated_report.is_partial is False
+
+SecurityReport

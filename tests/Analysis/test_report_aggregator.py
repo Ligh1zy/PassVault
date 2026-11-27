@@ -17,7 +17,7 @@ from analysis.report_models import (
     BreachStatus,
     EntryAnalysis,
     ReportSummary,
-    SecurityReport
+    Security_Report
 )
 
 
@@ -188,7 +188,7 @@ class TestReportAggregator:
 
         report = ReportAggregator.build_report(results)
 
-        assert isinstance(report, SecurityReport)
+        assert isinstance(report, Security_Report)
 
     def test_build_report_preserves_entries_and_summary(self):
         results = [
