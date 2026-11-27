@@ -707,5 +707,3 @@ class TestAnalysisEngine:
         assert updated_report.summary.incomplete_count == 0
         assert updated_report.summary.breached_count == 1
         assert updated_report.is_partial is False
-
-SecurityReport
