@@ -17,7 +17,7 @@ from analysis.report_models import (
     BreachResult,
     EntryAnalysis,
     ReportSummary,
-    SecurityReport
+    Security_Report
 )
 
 
@@ -186,7 +186,7 @@ class TestReportSummary:
         assert summary.vault_health_score == 95
 
 
-class TestSecurityReport:
+class TestSecurity_Report:
 
     def create_security_report(self):
         entry = EntryAnalysis(
@@ -214,7 +214,7 @@ class TestSecurityReport:
             vault_health_score=100
         )
 
-        return SecurityReport(
+        return Security_Report(
             entries=[entry],
             summary=summary,
             checked_at="2026-11-24T14:30:00",
@@ -237,7 +237,7 @@ class TestSecurityReport:
         assert report.is_partial is True
 
     def test_security_report_accepts_empty_entries(self):
-        report = SecurityReport(
+        report = Security_Report(
             entries=[],
             summary=ReportSummary(
                 total_entries=0,
@@ -254,3 +254,5 @@ class TestSecurityReport:
 
         assert report.entries == []
         assert report.summary.total_entries == 0
+
+

@@ -15,7 +15,7 @@ from analysis.report_models import (
     AuditStatus,
     BreachResult,
     BreachStatus,
-    SecurityReport
+    Security_Report
 )
 
 
@@ -33,10 +33,11 @@ class FakeVault:
     def entries(self):
         return self._entries
 
-    def load_breach_states(self):
+#load_breach_states
+    def loadBreachStates(self):
         return self._saved_states
-
-    def save_breach_state(self, entry_id, result):
+#save_breach_state
+    def saveBreachState(self, entry_id, result):
         self._saved_states[entry_id] = result
         self.saved_calls.append((entry_id, result))
 
@@ -411,7 +412,26 @@ class TestAnalysisEngine:
         result = engine._get_breach_result(entry, saved)
 
         assert len(vault.saved_calls) == 1
-        assert vault.saved_calls[0] == (entry.id, result)
+        
+        saved_entry_id, saved_data = vault.saved_calls[0]
+
+        # Verify the entry ID.
+        assert saved_entry_id == entry.id
+
+        # Verify that the Vault received a dictionary.
+        assert isinstance(saved_data, dict)
+
+        # Verify the dictionary contents.
+        assert saved_data == {
+            "status": "CLEAN",
+            "breach_count": 0,
+            "audit_status": "OK",
+            "last_checked_at": result.last_checked_at
+        }
+
+        # Verify that the returned result remains a BreachResult object.
+        assert isinstance(result, BreachResult)
+
 
     def test_failed_refresh_preserves_previous_successful_result(self):
         entry = self.create_entry()
@@ -471,7 +491,7 @@ class TestAnalysisEngine:
 
         report = engine.generate_report()
 
-        assert isinstance(report, SecurityReport)
+        assert isinstance(report, Security_Report)
 
     def test_generate_report_analyzes_every_entry(self):
         entries = [
@@ -550,7 +570,7 @@ class TestAnalysisEngine:
 
         report = engine.retry_failed_checks([entry.id])
 
-        assert isinstance(report, SecurityReport)
+        assert isinstance(report, Security_Report)
         assert engine.last_report is report
 
     def test_retry_ignores_entries_not_in_report(self):
@@ -707,3 +727,5 @@ class TestAnalysisEngine:
         assert updated_report.summary.incomplete_count == 0
         assert updated_report.summary.breached_count == 1
         assert updated_report.is_partial is False
+        
+        

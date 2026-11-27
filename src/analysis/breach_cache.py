@@ -25,3 +25,4 @@ class BreachCache:
 
     def clear(self):
         self._responses.clear()
+

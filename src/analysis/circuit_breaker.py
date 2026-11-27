@@ -64,3 +64,4 @@ class CircuitBreaker:
         ):
             self.state = CircuitState.OPEN
             self.opened_at = self._clock()
+            

@@ -103,4 +103,4 @@ class StrengthScorer:
             "guess_entropy_bits" : guess_entropy_bits,
             "crack_times" : result["crack_times_display"]
         }
-            
+        

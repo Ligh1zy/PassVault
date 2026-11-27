@@ -8,7 +8,7 @@
 """
 
 from .report_models import (
-    AuditStatus, BreachStatus, ReportSummary, SecurityReport
+    AuditStatus, BreachStatus, ReportSummary, Security_Report
 )
 from datetime import datetime, timezone
 
@@ -52,9 +52,11 @@ class ReportAggregator:
     @staticmethod
     def build_report(results):
         summary = ReportAggregator.calculate_summary(results)
-        return SecurityReport(
+        return Security_Report(
             entries=results,
             summary=summary,
             checked_at=datetime.now(timezone.utc).isoformat(),
             is_partial=summary.incomplete_count > 0
         )
+        
+        SecurityReport
