@@ -5,7 +5,7 @@ from dataclasses import dataclass
 class Finding:
     entry_id: str
     message: str
-
+    service: str = ""
 
 @dataclass(frozen=True)
 class SecurityReport:

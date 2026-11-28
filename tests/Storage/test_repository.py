@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from gui.repository import SQLiteRepository
+from storage.repository import SQLiteRepository
 from vault.errors import vaultStorageError
 from vault.models import entryRow, breachStateRow, metadataRow
 

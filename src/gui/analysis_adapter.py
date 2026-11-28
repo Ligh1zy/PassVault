@@ -25,12 +25,14 @@ class AuditSnapshot:
         self.pending.clear()
 
 
-def display_report(report):
+def display_report(report, service_names=None):
+    service_names = service_names or {}
     summary = report.summary
     status = (
         f'{"Partial audit" if report.is_partial else "Audit complete"}. '
         f'Weak: {summary.weak_count}; reused: {summary.reused_count}; '
         f'breached: {summary.breached_count}; incomplete: {summary.incomplete_count}. '
+        f'Vault health: {summary.vault_health_score}/100. '
         f'Checked: {report.checked_at}'
     )
     findings = []
@@ -44,5 +46,6 @@ def display_report(report):
             details.append(f'Occurrences: {item.breach_count}')
         if item.audit_status.value != 'OK':
             details.append('Breach check incomplete; retry the audit')
-        findings.append(Finding(item.entry_id, '; '.join(details)))
+        findings.append(Finding(item.entry_id, '; '.join(details),
+                                service_names.get(item.entry_id, '')))
     return SecurityReport(status, tuple(findings))

@@ -58,5 +58,3 @@ class ReportAggregator:
             checked_at=datetime.now(timezone.utc).isoformat(),
             is_partial=summary.incomplete_count > 0
         )
-        
-        SecurityReport

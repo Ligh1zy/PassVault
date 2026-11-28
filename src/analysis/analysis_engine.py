@@ -22,8 +22,8 @@ class AnalysisEngine:
     """
     Orchestrates analysis. Vault contract expected by this implementation:
       entries() -> iterable of immutable objects with id and password
-      load_breach_states() -> dict {entry_id: BreachResult-like object}
-      save_breach_state(entry_id, BreachResult) -> None
+      loadBreachStates() -> dict {entry_id: dict}
+      saveBreachState(entry_id, dict) -> None
     """
 
     def __init__(self, vault, scorer=None, reuse_detector=None, breach_client=None):
