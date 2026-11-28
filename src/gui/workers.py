@@ -23,3 +23,24 @@ class UnlockWorker(QThread):
             self.succeeded.emit()
         finally:
             self._password = ''
+
+
+class AuditWorker(QThread):
+    """Run the engine on an isolated snapshot; never access the live vault."""
+    succeeded = pyqtSignal(object)
+    failed = pyqtSignal()
+
+    def __init__(self, snapshot, engine_factory, parent=None):
+        super().__init__(parent)
+        self.snapshot = snapshot
+        self.engine_factory = engine_factory
+
+    def run(self):
+        try:
+            engine = self.engine_factory(self.snapshot)
+            report = engine.generate_report()
+            self.succeeded.emit((report, dict(self.snapshot.pending)))
+        except Exception:
+            self.failed.emit()
+        finally:
+            self.snapshot.clear()
