@@ -33,7 +33,6 @@ automatically.
 | `views.py` | Contains the login, setup, vault list, credential editor, generator dialog, and security dashboard widgets. Views display data and emit user requests; they do not call Vault directly. |
 | `workers.py` | `UnlockWorker` performs create/unlock operations; `AuditWorker` runs Analysis on an isolated snapshot. Neither accesses widgets. |
 | `contracts.py` | Holds analysis display models. Credential models come directly from `vault.models`. |
-| `repository.py` | Implements the Vault repository protocol using SQLite. |
 | `analysis_adapter.py` | Snapshots audit inputs, buffers breach-state writes, and maps Analysis reports into display models. |
 
 The principal request flow is:

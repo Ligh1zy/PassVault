@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QApplication, QLineEdit
 from gui.app import MainWindow
 from vault.models import entryDraft as EntryDraft
 from vault import vault, crypto
-from gui.repository import SQLiteRepository
+from storage.repository import SQLiteRepository
 from vault.errors import vaultLockedError
 
 
@@ -359,7 +359,7 @@ def test_tc14_persistence_in_separate_python_process(app, window):
     window.close()
     script = '''
 import sys
-from gui.repository import SQLiteRepository
+from storage.repository import SQLiteRepository
 from vault import vault
 backend = vault(SQLiteRepository(sys.argv[1]))
 backend.unlock('fictional-password')

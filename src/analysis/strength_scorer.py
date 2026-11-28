@@ -43,8 +43,10 @@ class StrengthScorer:
             raise TypeError("Every user_inputs element must be a string.")
             
         #Perform the zxcvbn analysis
+        # zxcvbn refuses passwords over 72 characters, but PassVault's generator makes up to 128.
+        # Scoring the first 72 is safe: a 72-character prefix is already far beyond any real attack.
         result = zxcvbn_analyze(
-            password,
+            password[:72],
             user_inputs=list(user_inputs)
         )
         

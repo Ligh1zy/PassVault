@@ -1,5 +1,5 @@
 import json
-from .models import entryDraft, vaultFormat
+from .models import entryDraft
 from .errors import vaultCorruptedError
 
 # Shared JSON helper functions

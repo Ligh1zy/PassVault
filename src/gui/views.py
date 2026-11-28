@@ -1,9 +1,9 @@
 from PyQt6.QtCore import pyqtSignal
 from vault.models import entryDraft
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSpinBox,
-    QStackedWidget, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout,
+    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
+    QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout,
     QWidget, QAbstractItemView, QHeaderView,
 )
 
@@ -337,7 +337,7 @@ class SecurityDashboard(Page):
         self.entryIds = [finding.entry_id for finding in report.findings]
         self.findings.setRowCount(len(report.findings))
         for row, finding in enumerate(report.findings):
-            self.findings.setItem(row, 0, QTableWidgetItem(finding.entry_id))
+            self.findings.setItem(row, 0, QTableWidgetItem(finding.service or finding.entry_id))
             self.findings.setItem(row, 1, QTableWidgetItem(finding.message))
 
     def selectEntry(self, row, column):

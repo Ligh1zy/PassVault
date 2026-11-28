@@ -10,7 +10,7 @@ from PyQt6.QtCore import QEvent, QTimer
 from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 if __package__:
-    from gui.repository import SQLiteRepository
+    from storage.repository import SQLiteRepository
     from .views import (LoginView, FirstRunSetupScreen, VaultListView,
                         CredentialDetailView, PasswordGeneratorDialog,
                         SecurityDashboard)
@@ -20,7 +20,7 @@ else:
     # the module path, then import through the package so internal relative
     # imports in views keep working.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from gui.repository import SQLiteRepository
+    from storage.repository import SQLiteRepository
     from gui.views import (LoginView, FirstRunSetupScreen, VaultListView,
                            CredentialDetailView, PasswordGeneratorDialog,
                            SecurityDashboard)
