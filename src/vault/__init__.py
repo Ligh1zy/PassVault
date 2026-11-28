@@ -3,7 +3,7 @@
 from .generator import generatePassword
 from .models import vaultState, entry, entryDraft, entrySummary
 from .vault import vault
-from .errors import (vaultError, vaultNotFoundError, vaultAlreadyExistsError, weakMasterPasswordError,
+from .errors import (vaultNotFoundError, vaultAlreadyExistsError, weakMasterPasswordError,
     vaultStateError, vaultError, authenticationFailedError, vaultCorruptedError,
     vaultLockedError, entryNotFoundError, invalidEntryError, vaultStorageError)
 

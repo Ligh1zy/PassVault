@@ -13,7 +13,7 @@ import urllib.error
 import pytest
 
 from analysis.breach_client import BreachClient
-from analysis.report_models import AuditStatus, BreachStatus, BreachResult
+from analysis.report_models import AuditStatus, BreachStatus
 
 
 # -------------------------------------------------------------
