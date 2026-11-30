@@ -1,5 +1,7 @@
 """SQLite repository implementing the Vault repository protocol."""
+import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from vault.errors import vaultStorageError
@@ -44,8 +46,10 @@ class SQLiteRepository:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection, connection:
                 connection.executescript(SCHEMA)
+            if os.name == "posix":
+                os.chmod(self.db_path, 0o600)       # M2: on Linux only the owner may read the vault file
         except (OSError, sqlite3.Error):
             raise vaultStorageError() from None
 
@@ -145,7 +149,7 @@ class SQLiteRepository:
 
     def _execute(self, sql, parameters=()):
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection, connection:
                 cursor = connection.execute(sql, parameters)
                 return cursor.rowcount
         except sqlite3.Error:

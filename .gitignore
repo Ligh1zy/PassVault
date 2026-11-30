@@ -346,3 +346,6 @@ $RECYCLE.BIN/
 
 # Local encrypted database created by the GUI integration demo
 /passvault-demo.sqlite3*
+
+# Local runtime vault and SQLite sidecar files
+/passvault.sqlite3*

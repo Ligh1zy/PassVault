@@ -10,7 +10,7 @@ from PyQt6.QtCore import QEvent, QTimer
 from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 if __package__:
-    from .repository import SQLiteRepository
+    from storage.repository import SQLiteRepository
     from .views import (LoginView, FirstRunSetupScreen, VaultListView,
                         CredentialDetailView, PasswordGeneratorDialog,
                         SecurityDashboard)
@@ -18,15 +18,16 @@ if __package__:
 else:
     # Direct execution does not establish the ``gui`` package. Add ``src`` to
     # the module path, then import through the package so internal relative
-    # imports in views and demo keep working.
+    # imports in views keep working.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from gui.repository import SQLiteRepository
+    from storage.repository import SQLiteRepository
     from gui.views import (LoginView, FirstRunSetupScreen, VaultListView,
                            CredentialDetailView, PasswordGeneratorDialog,
                            SecurityDashboard)
     from gui.session import VaultSession
 
 
+from analysis.strength_scorer import StrengthScorer
 from vault import vault, generatePassword
 from vault.errors import (authenticationFailedError, weakMasterPasswordError,
                           vaultAlreadyExistsError, vaultNotFoundError,
@@ -78,6 +79,11 @@ class MainWindow(QMainWindow):
         self.editor.cancelRequested.connect(self.showVault)
         self.editor.copyRequested.connect(self.copyPassword)
         self.dashboard.backRequested.connect(self.showVault)
+        self.dashboard.auditRequested.connect(self.session.startAudit)
+        self.session.reportReady.connect(self.dashboard.displayReport)
+        self.session.auditBusyChanged.connect(self.setAuditBusy)
+        self._strength_scorer = StrengthScorer()
+        self.editor.passwordChanged.connect(self.checkStrength)
         self.dashboard.entrySelected.connect(self.session.loadEntry)
         self.generatorDialog.generationRequested.connect(self.session.generatePassword)
         self.generatorDialog.passwordSelected.connect(self.usePassword)
@@ -119,6 +125,7 @@ class MainWindow(QMainWindow):
         self.setup.setBusy(busy)
 
     def unlockSucceeded(self):
+        self.setAuditBusy(self.session.audit_worker is not None)
         self.session.loadEntries()
 
     def unlockFailed(self, error):
@@ -126,13 +133,14 @@ class MainWindow(QMainWindow):
         message = 'Unable to open vault. Check your password and vault file.'
         messages = {
             authenticationFailedError: 'Incorrect master password.',
-            weakMasterPasswordError: 'The master password must be at least 12 characters long.',
             vaultAlreadyExistsError: 'A vault already exists. Unlock it instead.',
             vaultNotFoundError: 'No vault was found. Create one first.',
             vaultCorruptedError: 'The vault file appears damaged or modified.',
             vaultStorageError: 'Unable to read or save the vault.',
         }
         message = messages.get(type(error), message)
+        if isinstance(error, weakMasterPasswordError):
+            message = f'The master password must be at least {error.minimum_length} characters long.'
         self.login.showError(message)
         self.setup.showError(message)
 
@@ -180,8 +188,25 @@ class MainWindow(QMainWindow):
                 'Unable to save the entry. Your draft has been kept.')
         elif operation == 'delete_entry':
             self.editor.entry_message.setText('Unable to delete the entry.')
+        elif operation == 'audit':
+            self.dashboard.status.setText('Unable to complete or save the audit. Please retry.')
         elif operation == 'generate_password':
             self.generatorDialog.clearPassword()
+
+    def setAuditBusy(self, busy):
+        self.dashboard.audit.setEnabled(self.session.is_open and not busy)
+        self.dashboard.audit.setText('Audit running…' if busy else 'Run security audit')
+
+    def checkStrength(self, password):
+        if not self.session.is_open or not password:
+            self.editor.strength.setText('Strength: Not checked')
+            return
+        try:
+            result = self._strength_scorer.analyze(password)
+        except Exception:
+            self.editor.strength.setText('Strength: Unable to check')
+        else:
+            self.editor.strength.setText(f'Strength: {result["label"]} ({result["score"]}/100)')
 
     def showDashboard(self):
         if self.session.is_open:
@@ -228,6 +253,7 @@ class MainWindow(QMainWindow):
         self._copied = None
 
     def locked(self):
+        self.setAuditBusy(self.session.audit_worker is not None)
         self.clearSensitiveViews()
         self.showLogin()
 

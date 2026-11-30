@@ -31,10 +31,9 @@ automatically.
 | `app.py` | `MainWindow` creates the views, connects signals, changes pages, presents errors, manages clipboard interaction, and clears sensitive widgets. |
 | `session.py` | `VaultSession` adapts the Vault interface to Qt signals. It owns unlock-worker state, the current GUI session generation, Vault calls, CRUD coordination, generation requests, and activity forwarding. It has no widget or navigation knowledge. |
 | `views.py` | Contains the login, setup, vault list, credential editor, generator dialog, and security dashboard widgets. Views display data and emit user requests; they do not call Vault directly. |
-| `workers.py` | `UnlockWorker` performs slow create/unlock calls outside the GUI thread and clears its password reference on completion. |
-| `contracts.py` | Holds provisional analysis display models only. Credential models come directly from `vault.models`. |
-| `repository.py` | Implements the Vault repository protocol using SQLite. |
-| `demo/` | Retains the legacy demo backend for isolated regression checks; application startup does not use it. |
+| `workers.py` | `UnlockWorker` performs create/unlock operations; `AuditWorker` runs Analysis on an isolated snapshot. Neither accesses widgets. |
+| `contracts.py` | Holds analysis display models. Credential models come directly from `vault.models`. |
+| `analysis_adapter.py` | Snapshots audit inputs, buffers breach-state writes, and maps Analysis reports into display models. |
 
 The principal request flow is:
 
@@ -101,15 +100,18 @@ validation errors use controlled messages; unexpected error text is never shown.
 
 ## Analysis integration
 
-Analysis is not connected yet. The credential editor exposes `passwordChanged`
-and a strength label. The dashboard exposes audit and entry-selection signals,
-plus methods to display and clear a report. `SecurityReport` in `contracts.py` is
-a provisional display DTO that must be reconciled with the final Analysis model.
+The editor uses Analysis's `StrengthScorer` for local password feedback. The dashboard
+runs `AnalysisEngine.generate_report()` in an audit worker and converts its
+`Security_Report` into the GUI display contract. Weaknesses, reuse, breach status,
+partial status, counts, and the report timestamp are displayed. Running the audit
+again retries unavailable checks; unavailable results remain unknown.
 
-The audit button stays disabled until Analysis is available. The GUI does not
-fabricate scores or treat an unavailable breach check as clean. Future analysis
-workers must use the same stale-session protection as unlock so a late report
-cannot repopulate views after locking.
+The worker receives a snapshot and buffers breach writes. On completion the
+session checks its generation and credential revision before saving results or
+emitting a report. Locking, closing, or changing entries invalidates the pending
+result. Closing waits for workers; network calls use the breach client's timeout.
+Snapshot references are cleared when the worker finishes. Python strings cannot
+be reliably wiped from memory.
 
 ## Verification
 

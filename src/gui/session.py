@@ -5,7 +5,9 @@ interface into signals. It contains no widgets and performs no navigation.
 """
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from .workers import UnlockWorker
+from .workers import UnlockWorker, AuditWorker
+from .analysis_adapter import AuditSnapshot, display_report
+from analysis.analysis_engine import AnalysisEngine
 from vault.models import vaultState
 from vault.errors import invalidEntryError, vaultLockedError
 
@@ -22,6 +24,8 @@ class VaultSession(QObject):
     validationFailed = pyqtSignal(str)
     passwordGenerated = pyqtSignal(str)
     readyToClose = pyqtSignal()
+    auditBusyChanged = pyqtSignal(bool)
+    reportReady = pyqtSignal(object)
 
     def __init__(self, backend, generator=None, parent=None):
         super().__init__(parent)
@@ -34,6 +38,10 @@ class VaultSession(QObject):
         self._unlock_error = None
         self._unlock_succeeded = False
         self._closing = False
+        self.audit_worker = None
+        self._audit_result = None
+        self._audit_token = None
+        self._revision = 0
 
     @property
     def is_open(self):
@@ -41,7 +49,7 @@ class VaultSession(QObject):
 
     @property
     def is_busy(self):
-        return self.worker is not None
+        return self.worker is not None or self.audit_worker is not None
 
     def startUnlock(self, operation, password):
         if self.worker is not None:
@@ -80,7 +88,7 @@ class VaultSession(QObject):
             self.unlockFailed.emit(self._unlock_error)
 
         self._unlock_error = None
-        if self._closing:
+        if self._closing and not self.is_busy:
             self.readyToClose.emit()
 
     def loadEntries(self):
@@ -123,6 +131,7 @@ class VaultSession(QObject):
         except Exception:
             self.operationFailed.emit('save_entry')
         else:
+            self._revision += 1
             self.entriesChanged.emit()
 
     def deleteEntry(self, entry_id):
@@ -130,9 +139,12 @@ class VaultSession(QObject):
             return
         try:
             self.backend.deleteEntry(entry_id)
+        except vaultLockedError:
+            self.lock()
         except Exception:
             self.operationFailed.emit('delete_entry')
         else:
+            self._revision += 1
             self.entriesChanged.emit()
 
     def generatePassword(self, length):
@@ -166,3 +178,50 @@ class VaultSession(QObject):
     def beginClose(self):
         self._closing = True
         self.lock()
+
+    def startAudit(self, engine_factory=AnalysisEngine):
+        if not self.is_open or self.audit_worker is not None:
+            return
+        try:
+            snapshot = AuditSnapshot(self.backend.entries(), self.backend.loadBreachStates())
+        except vaultLockedError:
+            self.lock()
+            return
+        except Exception:
+            self.operationFailed.emit('audit')
+            return
+        self._audit_token = (self._generation, self._revision)
+        self._audit_result = None
+        self.audit_worker = AuditWorker(snapshot, engine_factory, self)
+        self.audit_worker.succeeded.connect(self._auditSucceeded)
+        self.audit_worker.finished.connect(self._auditFinished)
+        self.auditBusyChanged.emit(True)
+        self.audit_worker.start()
+
+    def _auditSucceeded(self, result):
+        self._audit_result = result
+
+    def _auditFinished(self):
+        worker = self.audit_worker
+        self.audit_worker = None
+        worker.deleteLater()
+        result = self._audit_result
+        self._audit_result = None
+        current = (self._generation, self._revision)
+        if self.is_open and not self._closing and self._audit_token == current:
+            if result is None:
+                self.operationFailed.emit('audit')
+            else:
+                report, pending = result
+                try:
+                    for entry_id, state in pending.items():
+                        self.backend.saveBreachState(entry_id, state)
+                except vaultLockedError:
+                    self.lock()
+                except Exception:
+                    self.operationFailed.emit('audit')
+                else:
+                    self.reportReady.emit(display_report(report))
+        self.auditBusyChanged.emit(False)
+        if self._closing and not self.is_busy:
+            self.readyToClose.emit()
