@@ -1,0 +1,119 @@
+@startuml gui_class_diagram_part1
+title PassVault — GUI Class Diagram (Part 1 of 2): MainWindow and Views
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam dpi 200
+left to right direction
+
+class MainWindow {
+  -session: VaultSession
+  -pages: QStackedWidget
+  -idleCheckTimer: QTimer
+  -_copied: str
+  -_strength_scorer: StrengthScorer
+  --
+  +showSetup(): void
+  +showLogin(): void
+  +showVault(): void
+  +showEntry(entryId: str): void
+  +showDashboard(): void
+  +showGenerator(): void
+  +startUnlock(operation: str, password: str): void
+  +saveEntry(): void
+  +copyPassword(password: str): void
+  +usePassword(password: str): void
+  +checkStrength(password: str): void
+  +setAuditBusy(busy: bool): void
+  -recordActivity(): void
+  -checkIdleLock(): void
+  -clearSensitiveViews(): void
+  -locked(): void
+}
+
+class FirstRunSetupScreen {
+  +setBusy(busy: bool): void
+  +showError(message: str): void
+  +clearPasswords(): void
+  --
+  +createRequested(password: str) «signal»
+}
+
+class LoginView {
+  +setBusy(busy: bool): void
+  +showError(message: str): void
+  +clearPassword(): void
+  --
+  +unlockRequested(password: str) «signal»
+}
+
+class VaultListView {
+  -entries: list[entrySummary]
+  -visible: list[entrySummary]
+  +displayEntries(entries: list[entrySummary]): void
+  +clearEntries(): void
+  +refresh_entries(): void
+  --
+  +entrySelected(entryId: str) «signal»
+}
+
+class CredentialDetailView {
+  -entryId: str
+  +displayEntry(entry: entry): void
+  +collectDraft(): entryDraft
+  +setGeneratedPassword(password: str): void
+  +clearSensitiveData(): void
+  --
+  +saveRequested() «signal»
+  +copyRequested(password: str) «signal»
+}
+
+class PasswordGeneratorDialog {
+  -length: QSpinBox (12-128, default 20)
+  +setGeneratedPassword(password: str): void
+  +clearPassword(): void
+  --
+  +generationRequested(length: int) «signal»
+  +passwordSelected(password: str) «signal»
+}
+
+class SecurityDashboard {
+  +displayReport(report: SecurityReport): void
+  +clearReport(): void
+  --
+  +auditRequested() «signal»
+  +entrySelected(entryId: str) «signal»
+  +backRequested() «signal»
+}
+
+class StrengthScorer <<analysis module>>
+hide StrengthScorer members
+
+class VaultSession <<QObject>> {
+  (members shown in Part 2)
+}
+
+note as ViewsNote
+  Views only emit signals; MainWindow routes them to VaultSession,
+  the only GUI class that calls the vault (see Part 2).
+  Setup: confirms a master password of at least 12 characters;
+    warns that it cannot be recovered.
+  List: searches service/username and filters by category.
+  Detail: supports add, view, edit, and delete, with reveal and copy.
+  Generator: requests passwords of length 12-128; the selected
+    password is inserted into the detail editor.
+  Dashboard: displays the Security Report and emits entry selections.
+  Editor: MainWindow scores the typed password with StrengthScorer
+    and shows its label.
+  Locking clears sensitive views and the copied password from the clipboard.
+  Other button handlers and signals are omitted for readability.
+end note
+
+MainWindow "1" *-- "1" FirstRunSetupScreen
+MainWindow "1" *-- "1" LoginView
+MainWindow "1" *-- "1" VaultListView
+MainWindow "1" *-- "1" CredentialDetailView
+MainWindow "1" *-- "1" PasswordGeneratorDialog
+MainWindow "1" *-- "1" SecurityDashboard
+MainWindow --> StrengthScorer : analyze()
+MainWindow "1" -- "1" VaultSession : coordinates
+@enduml

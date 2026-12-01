@@ -1,0 +1,61 @@
+// PassVault - SQLite vault schema (ER diagram and relational schema)
+// Render: dot -Tpng -Gdpi=200 er_diagram.dot -o er_diagram.png
+digraph passvault_schema {
+  graph [fontname="Helvetica", labelloc=t, nodesep=1.2, ranksep=0.9, pad=0.3,
+         label=<<FONT POINT-SIZE="22">PassVault · SQLite vault schema</FONT><BR/><FONT POINT-SIZE="14">ER diagram and relational schema</FONT>>];
+  node  [shape=plaintext, fontname="Helvetica", fontsize=12];
+  edge  [fontname="Helvetica", fontsize=11, color="#5b6478", fontcolor="#1f2430"];
+
+  VaultMetadata [label=<
+    <TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#b9c3d6">
+      <TR><TD COLSPAN="3" BGCOLOR="#dce8fb"><B>VaultMetadata</B></TD></TR>
+      <TR><TD BGCOLOR="#eef2f8"><B>Column</B></TD><TD BGCOLOR="#eef2f8"><B>Type</B></TD><TD BGCOLOR="#eef2f8"><B>Constraint</B></TD></TR>
+      <TR><TD ALIGN="LEFT">singleton_id</TD><TD ALIGN="LEFT">INTEGER</TD><TD ALIGN="LEFT">PK, CHECK (singleton_id = 1)</TD></TR>
+      <TR><TD ALIGN="LEFT">format_version</TD><TD ALIGN="LEFT">INTEGER</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">kdf_salt</TD><TD ALIGN="LEFT">BLOB</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">kdf_time_cost</TD><TD ALIGN="LEFT">INTEGER</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">kdf_memory_cost</TD><TD ALIGN="LEFT">INTEGER</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">kdf_parallelism</TD><TD ALIGN="LEFT">INTEGER</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">verifier_nonce</TD><TD ALIGN="LEFT">BLOB</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">verifier_ciphertext</TD><TD ALIGN="LEFT">BLOB</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at</TD><TD ALIGN="LEFT">TEXT</TD><TD ALIGN="LEFT">NN</TD></TR>
+    </TABLE>>];
+
+  Entry [label=<
+    <TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#b9c3d6">
+      <TR><TD COLSPAN="3" BGCOLOR="#dce8fb"><B>Entry</B></TD></TR>
+      <TR><TD BGCOLOR="#eef2f8"><B>Column</B></TD><TD BGCOLOR="#eef2f8"><B>Type</B></TD><TD BGCOLOR="#eef2f8"><B>Constraint</B></TD></TR>
+      <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="LEFT">TEXT</TD><TD ALIGN="LEFT">PK</TD></TR>
+      <TR><TD ALIGN="LEFT">nonce</TD><TD ALIGN="LEFT">BLOB</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">ciphertext</TD><TD ALIGN="LEFT">BLOB</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">created_at</TD><TD ALIGN="LEFT">TEXT</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">modified_at</TD><TD ALIGN="LEFT">TEXT</TD><TD ALIGN="LEFT">NN</TD></TR>
+    </TABLE>>];
+
+  BreachCheckState [label=<
+    <TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#b9c3d6">
+      <TR><TD COLSPAN="3" BGCOLOR="#fcedd4"><B>BreachCheckState</B><BR/><FONT POINT-SIZE="10">SAVED BREACH RESULT</FONT></TD></TR>
+      <TR><TD BGCOLOR="#eef2f8"><B>Column</B></TD><TD BGCOLOR="#eef2f8"><B>Type</B></TD><TD BGCOLOR="#eef2f8"><B>Constraint</B></TD></TR>
+      <TR><TD ALIGN="LEFT">entry_id</TD><TD ALIGN="LEFT">TEXT</TD><TD ALIGN="LEFT">PK, FK → Entry.id</TD></TR>
+      <TR><TD ALIGN="LEFT">nonce</TD><TD ALIGN="LEFT">BLOB</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">ciphertext</TD><TD ALIGN="LEFT">BLOB</TD><TD ALIGN="LEFT">NN</TD></TR>
+      <TR><TD ALIGN="LEFT">last_updated_at</TD><TD ALIGN="LEFT">TEXT</TD><TD ALIGN="LEFT">NN</TD></TR>
+    </TABLE>>];
+
+  Legend [fontsize=11, label=<
+    <TABLE BORDER="0" CELLPADDING="1" CELLSPACING="0">
+      <TR><TD ALIGN="LEFT">PK = primary key · FK = foreign key · NN = NOT NULL</TD></TR>
+      <TR><TD ALIGN="LEFT">VaultMetadata: one row after the vault is created; the CHECK allows at most one.</TD></TR>
+      <TR><TD ALIGN="LEFT">Credential fields are encrypted inside Entry.ciphertext. No master password or derived key is stored.</TD></TR>
+      <TR><TD ALIGN="LEFT">Breach results are encrypted inside BreachCheckState.ciphertext.</TD></TR>
+      <TR><TD ALIGN="LEFT">Timestamps: ISO 8601 UTC. Byte lengths and fresh nonces are enforced by the vault module.</TD></TR>
+      <TR><TD ALIGN="LEFT">Foreign keys are enabled on every connection (PRAGMA foreign_keys = ON).</TD></TR>
+      <TR><TD ALIGN="LEFT">A password change deletes the entry's saved breach result; failed refreshes keep the old one.</TD></TR>
+    </TABLE>>];
+
+  { rank=same; VaultMetadata; Entry; }
+  Entry -> BreachCheckState [dir=both, arrowtail=teetee, arrowhead=odot, penwidth=1.4,
+                             label="  1 entry : 0..1 result\l  entry_id → Entry.id\l  ON DELETE CASCADE\l"];
+  VaultMetadata -> Legend [style=invis, minlen=2];
+  BreachCheckState -> Legend [style=invis];
+}

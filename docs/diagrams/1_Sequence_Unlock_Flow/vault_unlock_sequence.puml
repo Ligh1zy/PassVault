@@ -10,63 +10,71 @@ skinparam defaultFontSize 13
 hide footbox
 
 actor       User
-participant LoginWindow
+participant LoginView
+participant VaultSession
 participant UnlockWorker
-participant Vault
-participant Repository
+participant vault
+participant SQLiteRepository
 
 == Start ==
-User -> LoginWindow : 1: enter password, click Unlock
-activate LoginWindow
-LoginWindow -> LoginWindow : 2: disable button, show progress
-LoginWindow ->> UnlockWorker : 3: start(master_password)
+User -> LoginView : 1: enter password, click Unlock
+activate LoginView
+LoginView -> VaultSession : 2: unlockRequested(password)\n(through MainWindow)
+activate VaultSession
+VaultSession --> LoginView : 3: busyChanged(True):\ndisable button, show progress
+VaultSession ->> UnlockWorker : 4: start()
 activate UnlockWorker
-UnlockWorker -> Vault : 4: unlock(master_password)
-activate Vault
+UnlockWorker -> vault : 5: unlock(master_password)
+activate vault
 
 == Check password ==
-Vault -> Repository : 5: load_metadata()
-activate Repository
-Repository --> Vault : MetadataRow
-deactivate Repository
-Vault -> Vault : 6: validate_metadata()
-Vault -> Vault : 7: derive key from password (Argon2id)
-Vault -> Vault : 8: check password with verifier (AES-GCM)
+vault -> vault : 6: state ← UNLOCKING
+vault -> SQLiteRepository : 7: load_metadata()
+activate SQLiteRepository
+SQLiteRepository --> vault : metadataRow
+deactivate SQLiteRepository
+vault -> vault : 8: validateMetadata()
+vault -> vault : 9: deriveKey() (Argon2id)
+vault -> vault : 10: checkVerifier() (AES-GCM)
 
 break #FDECEC verifier fails
-    Vault --> UnlockWorker : AuthenticationFailedError
-    UnlockWorker ->> LoginWindow : finished(failure)
-    LoginWindow --> User : "Incorrect password."
+    vault --> UnlockWorker : authenticationFailedError
+    UnlockWorker ->> VaultSession : failed(error)
+    VaultSession ->> LoginView : unlockFailed(error)
+    LoginView --> User : "Incorrect master password."
 end
 
 == Decrypt entries ==
-Vault -> Repository : 9: load_all_entries()
-activate Repository
-Repository --> Vault : list[EntryRow]
-deactivate Repository
+vault -> SQLiteRepository : 11: load_all_entries()
+activate SQLiteRepository
+SQLiteRepository --> vault : list[entryRow]
+deactivate SQLiteRepository
 
 loop for each row
-    Vault -> Vault : 10: decrypt and verify entry
+    vault -> vault : 12: decrypt and verify entry
     break #FDECEC entry fails authentication
-        Vault --> UnlockWorker : VaultCorruptedError
-        UnlockWorker ->> LoginWindow : finished(failure)
-        LoginWindow --> User : "Vault file damaged."
+        vault --> UnlockWorker : vaultCorruptedError
+        UnlockWorker ->> VaultSession : failed(error)
+        VaultSession ->> LoginView : unlockFailed(error)
+        LoginView --> User : "The vault file appears damaged or modified."
     end
 end
 
 == Finish ==
-Vault -> Vault : 11: state ← UNLOCKED
-Vault --> UnlockWorker : ok
-deactivate Vault
-UnlockWorker ->> LoginWindow : 12: finished(success)
+vault -> vault : 13: state ← UNLOCKED
+vault --> UnlockWorker : ok
+deactivate vault
+UnlockWorker ->> VaultSession : 14: succeeded()
 deactivate UnlockWorker
-LoginWindow --> User : 13: show vault list
-deactivate LoginWindow
+VaultSession ->> LoginView : 15: unlocked
+deactivate VaultSession
+LoginView --> User : 16: show vault list
+deactivate LoginView
 
-note over Vault, Repository
+note over vault, SQLiteRepository
   All other failures are listed in the
-  unlock outcomes table in Section 3.1.
-  Every failure returns the vault to SEALED.
+  unlock outcomes table in Section 3.3.
+  Every failure wipes the key and
+  returns the vault to SEALED.
 end note
-
 @enduml

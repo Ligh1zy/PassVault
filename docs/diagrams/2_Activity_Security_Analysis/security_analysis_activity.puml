@@ -1,0 +1,45 @@
+@startuml security_analysis_activity
+title Activity: Security Analysis Pipeline
+skinparam dpi 200
+skinparam shadowing false
+
+start
+:Receive audit request;
+if (Vault unlocked?) then (Yes)
+  :Retrieve vault entries
+  and saved breach results;
+  :Detect password reuse
+  (salted HMAC, all entries at once);
+  while (Entries remaining?) is (Yes)
+    :Analyze password strength (zxcvbn);
+    if (Saved result OK and\nchecked within 30 days?) then (Yes)
+      :Use saved breach result;
+    else (No)
+      :Check breach status via HIBP
+      (5-character hash prefix);
+      if (Breach check successful?) then (Yes)
+        :Save breach result to vault;
+      else (No)
+        if (Earlier successful result?) then (Yes)
+          :Keep earlier result;
+        else (No)
+          :Mark status as unknown;
+          :Flag audit as incomplete;
+        endif
+      endif
+    endif
+    :Record entry analysis;
+  endwhile (No)
+  :Aggregate results
+  (summary counts and health score);
+  if (Audit incomplete?) then (Yes)
+    :Generate partial SecurityReport;
+  else (No)
+    :Generate complete SecurityReport;
+  endif
+  :Return report to dashboard;
+else (No)
+  :Return vault access error;
+endif
+stop
+@enduml

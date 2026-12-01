@@ -1,0 +1,54 @@
+@startuml passvault_component_diagram_part1
+title PassVault — Architecture (Part 1 of 2): Presentation Layer
+skinparam shadowing false
+skinparam dpi 200
+skinparam componentStyle uml2
+skinparam ArrowColor #222222
+
+actor User
+
+package "Presentation Layer (PyQt6)" {
+  [LoginView / FirstRunSetupScreen] as Login
+  [VaultListView + CredentialDetailView] as Views
+  [PasswordGeneratorDialog] as GenDialog
+  [SecurityDashboard] as Dashboard
+  [MainWindow\n(navigation, clipboard, idle timer)] as MainWindow
+  [VaultSession\n(Qt adapter for the vault)] as Session
+  [AuditWorker + AuditSnapshot\n(background audit)] as Audit
+  [UnlockWorker\n(background thread)] as Worker
+  note right of Audit
+    The engine reads a snapshot, not the live vault.
+    New breach results are buffered and saved
+    by VaultSession only if the session and
+    the entries have not changed.
+  end note
+}
+
+package "Logic Layer (details in Part 2)" {
+  [AnalysisEngine] as Engine
+  [vault] as Vault
+  [generatePassword()] as Generator
+  [StrengthScorer] as Scorer
+}
+
+User --> Login
+User --> Views
+User --> GenDialog
+User --> Dashboard
+
+Login --> MainWindow : unlock / create request (signal)
+Views --> MainWindow : entry requests (signals)
+GenDialog --> MainWindow : generation request (signal)
+Dashboard --> MainWindow : audit request (signal)
+
+MainWindow --> Session : user requests
+Session --> Audit : snapshot of entries\nand saved breach results
+Session --> Worker : master password
+Session --> Vault : listSummaries(), getEntry(),\naddEntry(), updateEntry(), deleteEntry(),\nrecordActivity(), lockIfIdle(), lock(),\nentries(), loadBreachStates(), saveBreachState()
+Session --> Generator : generatePassword(length)
+MainWindow --> Vault : exists()
+MainWindow --> Scorer : analyze(password)
+
+Audit --> Engine : generate_report()
+Worker --> Vault : create() / unlock()
+@enduml
