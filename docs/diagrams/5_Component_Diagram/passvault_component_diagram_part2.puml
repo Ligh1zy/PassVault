@@ -1,0 +1,56 @@
+@startuml passvault_component_diagram_part2
+title PassVault — Architecture (Part 2 of 2): Logic and Data Layers
+skinparam shadowing false
+skinparam dpi 200
+skinparam componentStyle uml2
+skinparam ArrowColor #222222
+
+package "Presentation Layer (details in Part 1)" {
+  [VaultSession] as Session
+  [UnlockWorker] as Worker
+  [AuditWorker + AuditSnapshot] as Audit
+  [MainWindow] as MainWindow
+}
+
+package "Logic Layer" {
+  package "Vault Module" {
+    [generatePassword()] as Generator
+    [vault] as Vault
+  }
+  package "Analysis Module" {
+    [AnalysisEngine] as Engine
+    [BreachClient\n(BreachCache, CircuitBreaker)] as Breach
+    [StrengthScorer] as Scorer
+  }
+}
+
+package "Data Layer (storage package)" {
+  [SQLiteRepository] as Repo
+  database "SQLite Vault File\n(passvault.sqlite3)" as DB
+}
+
+cloud "Pwned Passwords API\n(external)" as HIBP
+
+Session --> Generator : generatePassword(length)
+Session --> Vault : listSummaries(), getEntry(),\naddEntry(), updateEntry(), deleteEntry(),\nrecordActivity(), lockIfIdle(), lock(),\nentries(), loadBreachStates(), saveBreachState()
+Worker --> Vault : create() / unlock()
+MainWindow --> Vault : exists()
+MainWindow --> Scorer : analyze(password)
+Audit --> Engine : generate_report()
+
+Engine --> Breach : password (hashed locally)
+Engine --> Scorer
+Breach --> HIBP : first 5 hex chars of SHA-1 only (HTTPS)
+
+Vault --> Repo : encrypted rows only
+Repo --> DB : parameterized SQL
+
+note left of Vault
+  Only component that performs
+  encryption and key derivation.
+end note
+
+note right of Repo
+  Only component that executes SQL.
+end note
+@enduml

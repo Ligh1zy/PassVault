@@ -1,0 +1,107 @@
+@startuml gui_class_diagram_part2
+title PassVault — GUI Class Diagram (Part 2 of 2): VaultSession and Background Work
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam dpi 200
+
+class MainWindow {
+  (members shown in Part 1)
+}
+
+class VaultSession <<QObject>> {
+  -backend: vault
+  -generator: generatePassword
+  -worker: UnlockWorker
+  -audit_worker: AuditWorker
+  +startUnlock(operation: str, password: str): void
+  +loadEntries(): void
+  +loadEntry(entry_id: str): void
+  +saveEntry(entry_id: str, draft: entryDraft): void
+  +deleteEntry(entry_id: str): void
+  +generatePassword(length: int): void
+  +recordActivity(): void
+  +checkIdleLock(): void
+  +lock(): void
+  +startAudit(): void
+  --
+  +unlocked() «signal»
+  +unlockFailed(error) «signal»
+  +locked() «signal»
+  +entriesLoaded(entries) «signal»
+  +entryLoaded(entry) «signal»
+  +passwordGenerated(password: str) «signal»
+  +auditBusyChanged(busy: bool) «signal»
+  +reportReady(report: SecurityReport) «signal»
+}
+
+class AuditWorker <<QThread>> {
+  -snapshot: AuditSnapshot
+  -engine_factory: AnalysisEngine
+  +run(): void
+  --
+  +succeeded(report: Security_Report) «signal»
+  +failed() «signal»
+}
+
+class AuditSnapshot {
+  +pending: dict[str, dict]
+  --
+  +entries(): list[entry]
+  +loadBreachStates(): dict[str, dict]
+  +saveBreachState(entry_id: str, result: dict): void
+  +clear(): void
+}
+
+class UnlockWorker <<QThread>> {
+  -backend: vault
+  -operation: str
+  +run(): void
+  --
+  +succeeded() «signal»
+  +failed(error: vaultError) «signal»
+}
+
+class AnalysisEngine <<analysis module>>
+hide AnalysisEngine members
+
+class vault <<vault module>>
+hide vault members
+
+class analysis_adapter <<module>> {
+  +display_report(report: Security_Report, service_names): SecurityReport
+}
+
+class SecurityReport <<display model>> {
+  +status: str
+  +findings: tuple[Finding, ...]
+}
+
+class Finding <<display model>> {
+  +entry_id: str
+  +message: str
+  +service: str
+}
+
+note as SessionNote
+  Views only emit signals; MainWindow routes them to VaultSession,
+  the only GUI class that calls the vault.
+  Worker: runs create or unlock off the GUI thread and never touches widgets.
+  Audit: AuditWorker runs the analysis on a snapshot; VaultSession saves new
+    breach results only if the session and entries are unchanged.
+  MainWindow forwards keyboard and mouse activity, and a one-second
+    idle check, to the vault through VaultSession.
+  Other button handlers and signals are omitted for readability.
+end note
+
+MainWindow "1" -- "1" VaultSession : coordinates
+VaultSession ..> AuditWorker : starts
+VaultSession ..> AuditSnapshot : creates from vault
+VaultSession --> vault : calls
+VaultSession ..> UnlockWorker : starts
+VaultSession ..> analysis_adapter : uses
+AuditWorker --> AnalysisEngine : generate_report()
+AuditWorker --> AuditSnapshot
+UnlockWorker --> vault : create() / unlock()
+analysis_adapter ..> SecurityReport : creates
+SecurityReport o-- "0..*" Finding
+@enduml

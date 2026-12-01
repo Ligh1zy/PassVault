@@ -1,0 +1,88 @@
+@startuml vault_class_diagram_part1
+title PassVault — Vault Class Diagram (Part 1 of 2): Logic: Vault module
+skinparam dpi 200
+skinparam shadowing false
+left to right direction
+
+package "Logic: Vault module" {
+  class vaultError
+  hide vaultError members
+  note right of vaultError
+    Subclasses: vaultNotFoundError, vaultAlreadyExistsError,
+    weakMasterPasswordError, vaultStateError,
+    authenticationFailedError, vaultCorruptedError,
+    vaultLockedError, entryNotFoundError,
+    invalidEntryError, vaultStorageError
+  end note
+  enum vaultState {
+    SEALED
+    UNLOCKING
+    UNLOCKED
+  }
+  class entryDraft {
+    + service: str
+    + username: str
+    + password: str
+    + category: str
+    + notes: str
+  }
+  class entry {
+    + id: str
+    + service: str
+    + username: str
+    + password: str
+    + category: str
+    + notes: str
+    + created_at: datetime
+    + modified_at: datetime
+  }
+  class entrySummary {
+    + id: str
+    + service: str
+    + username: str
+    + category: str
+    + modified_at: datetime
+  }
+  note "updateEntry() deletes the entry's saved\nbreach state when the password changes." as UpdateNote
+
+  class vault {
+    - _state: vaultState
+    - _entries: dict[str, entry]
+    + repository: SQLiteRepository
+    + auto_lock: timedelta
+    + key: bytearray
+    + last_activity: float
+    + state: vaultState
+    --
+    + exists(): bool
+    + create(master_password: str): None
+    + unlock(master_password: str): None
+    + lock(): None
+    + recordActivity(): None
+    + lockIfIdle(): bool
+    + listSummaries(): list[entrySummary]
+    + getEntry(entry_id: str): entry
+    + addEntry(draft: entryDraft): entry
+    + updateEntry(entry_id: str, draft: entryDraft): entry
+    + deleteEntry(entry_id: str): None
+    + entries(): list[entry]
+    + saveBreachState(entry_id: str, result: dict): None
+    + loadBreachStates(): dict[str, dict]
+  }
+
+}
+
+package "Data" {
+  class SQLiteRepository {
+    (members shown in Part 2)
+  }
+}
+
+vault --> SQLiteRepository : uses
+vault ..> vaultError : raises
+vault --> vaultState
+vault ..> entryDraft : accepts
+vault ..> entry : creates
+vault ..> entrySummary : creates
+vault .. UpdateNote
+@enduml

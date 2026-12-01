@@ -1,0 +1,61 @@
+@startuml vault_class_diagram_part2
+title PassVault — Vault Class Diagram (Part 2 of 2): Data
+skinparam dpi 200
+skinparam shadowing false
+
+package "Logic: Vault module" {
+  class vault {
+    (members shown in Part 1)
+  }
+}
+
+package "Data" {
+  class SQLiteRepository {
+    + db_path: Path
+    --
+    - _connect(): Connection
+    + load_metadata(): metadataRow
+    + save_metadata(row: metadataRow): None
+    + load_all_entries(): list[entryRow]
+    + insert_entry(row: entryRow): None
+    + update_entry(row: entryRow): None
+    + delete_entry(entry_id: str): None
+    + load_breach_states(): list[breachStateRow]
+    + save_breach_state(row: breachStateRow): None
+    + delete_breach_state(entry_id: str): None
+  }
+  note right of SQLiteRepository
+    _connect() runs PRAGMA foreign_keys = ON
+    on every connection.
+  end note
+  class metadataRow {
+    + format_version: int
+    + kdf_salt: bytes
+    + kdf_time_cost: int
+    + kdf_memory_cost: int
+    + kdf_parallelism: int
+    + verifier_nonce: bytes
+    + verifier_ciphertext: bytes
+    + created_at: str
+  }
+  class entryRow {
+    + id: str
+    + nonce: bytes
+    + ciphertext: bytes
+    + created_at: str
+    + modified_at: str
+  }
+  class breachStateRow {
+    + entry_id: str
+    + nonce: bytes
+    + ciphertext: bytes
+    + last_updated_at: str
+  }
+}
+
+vault --> SQLiteRepository : uses
+SQLiteRepository ..> metadataRow
+SQLiteRepository ..> entryRow
+SQLiteRepository ..> breachStateRow
+entryRow "1" -- "0..1" breachStateRow
+@enduml
